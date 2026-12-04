@@ -116,7 +116,7 @@ func _build_torso() -> void:
 				radius = pow(pow(absf(ct) / a, n) + pow(absf(st) / w, n), -1.0 / n)
 			var xb := -radius * st
 			var xf := absf(xb) / maxf(w, 1e-3)
-			var feat := _torso_features(y_p, y_v, th, xf, xb, radius)
+			var feat := _torso_features(y_p, y_v, th, xf, radius)
 			var offset := feat.x
 			var cav := feat.y
 			var outward := Vector3(-st, 0.0, -ct)
@@ -156,7 +156,7 @@ func _build_torso() -> void:
 
 
 ## Returns (radial offset, cavity) for a torso vertex.
-func _torso_features(y_p: float, y_v: float, th: float, xf: float, xb: float, radius: float) -> Vector2:
+func _torso_features(y_p: float, y_v: float, th: float, xf: float, radius: float) -> Vector2:
 	var ct := cos(th)
 	var st := sin(th)
 	var ang := absf(wrapf(th, -PI, PI))
@@ -212,7 +212,7 @@ func _torso_features(y_p: float, y_v: float, th: float, xf: float, xb: float, ra
 	cav *= 1.0 - 0.45 * hollow
 	cav *= 1.0 - 0.3 * ModelPath.bump(y_v, clav_y - 0.07, 0.04) * clav_span * clav_front
 	# Armpits: the sides of the upper ribcage sit in the shadow of the arms.
-	cav *= 1.0 - 0.45 * ModelPath.bump(y_v, 7.3, 0.25) * ModelPath.sstep(0.7, 0.97, absf(st)) * (1.0 - ModelPath.sstep(0.75, 0.95, xf * absf(st)) * 0.0)
+	cav *= 1.0 - 0.45 * ModelPath.bump(y_v, 7.3, 0.25) * ModelPath.sstep(0.7, 0.97, absf(st))
 	# Crotch.
 	cav *= lerpf(0.45, 1.0, ModelPath.sstep(4.72, 4.95, y_v))
 	# Tendons gripping the base of the pole.
@@ -225,8 +225,6 @@ func _torso_features(y_p: float, y_v: float, th: float, xf: float, xb: float, ra
 	cav *= lerpf(1.0, 0.5, ModelPath.sstep(8.2, 8.43, y_v))
 	# Keep the very bottom and the lip around the pole closed.
 	d *= ModelPath.sstep(0.02, 0.12, radius)
-	if xb == 0.0:
-		pass
 	return Vector2(d, clampf(cav, 0.0, 1.0))
 
 
