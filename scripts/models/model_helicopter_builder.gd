@@ -345,10 +345,10 @@ static func _fuselage(s: Dictionary) -> void:
 	var hull := _shell(table, zs, Vector3.ZERO)
 	for r in hull.rows:
 		var z := zs[r]
+		var sec := _section(table, z)
 		for c in hull.cols:
 			var i := hull.index(r, c)
 			var p := hull.positions[i]
-			var sec := _section(table, z)
 			var up := (p.y - sec[0]) / maxf(sec[2], 0.01)
 			var soot := ModelPath.sstep(1.0, 1.6, z) * (1.0 - ModelPath.sstep(2.5, 5.5, z)) * ModelPath.sstep(0.4, 0.9, up)
 			var belly := ModelPath.sstep(-0.3, -0.9, (p.y - sec[0]) / maxf(sec[3], 0.01))
@@ -396,15 +396,15 @@ static func _cabin(s: Dictionary, red: ModelSurface, glow: ModelSurface, amber: 
 			Vector3(1.14, 0.03, (CABIN_Z1 - CABIN_Z0) * 0.5), 0.01)
 	# Bulkheads: the front one with a passage to the cockpit.
 	var hole := PackedFloat32Array([1.4, 0.36, 0.68, 0.7, 0.12, 0.0])
-	_bulkhead(lining, sec, hole, CABIN_Z0, true)
-	_bulkhead(lining, sec, PackedFloat32Array([1.5, 0.002, 0.002, 0.002, 0.0, 0.0]), CABIN_Z1, false)
+	_bulkhead(lining, sec, hole, CABIN_Z0)
+	_bulkhead(lining, sec, PackedFloat32Array([1.5, 0.002, 0.002, 0.002, 0.0, 0.0]), CABIN_Z1)
 	# Frames (the ones crossing the door stop at its top) and stringers.
 	var u_floor_l := _u_at(sec, FLOOR_Y, false)
 	var u_floor_r := _u_at(sec, FLOOR_Y, true)
 	var u_door_top := _u_at(sec, DOOR_Y1 + 0.04, true)
 	for z: float in [-3.2, -2.55, -1.9, -1.25, -0.6, 0.05]:
 		var u1 := u_door_top if z > DOOR_Z0 and z < DOOR_Z1 else u_floor_r
-		_rib(frame, sec, z, u_floor_l, u1)
+		_rib(frame, sec, z, u_floor_l, u1 - 1.0)
 	for y: float in [1.98, 2.22]:
 		ModelShapes.rounded_box(frame, Transform3D(Basis.IDENTITY, Vector3(-1.09, y, (CABIN_Z0 + CABIN_Z1) * 0.5)),
 				Vector3(0.025, 0.02, (CABIN_Z1 - CABIN_Z0) * 0.5), 0.008, Color.WHITE, true)
@@ -495,7 +495,7 @@ static func _rib(s: ModelSurface, sec: PackedFloat32Array, z: float, u0: float, 
 		var centre := pts[r] + n_in * (depth * 0.5)
 		for c in 4:
 			var th := PI * 0.25 + PI * 0.5 * float(c)
-			grid.positions[grid.index(r, c)] = centre + n_in * (depth * 0.7 * cos(th)) + side * (width * 0.7 * sin(th) * 1.0)
+			grid.positions[grid.index(r, c)] = centre + n_in * (depth * 0.7 * cos(th)) + side * (width * 0.7 * sin(th))
 		grid.row_v[r] = float(r) * 0.2
 	grid.u_length = 0.2
 	grid.emit(s)
@@ -503,7 +503,7 @@ static func _rib(s: ModelSurface, sec: PackedFloat32Array, z: float, u0: float, 
 
 ## Flat bulkhead filling [param sec] at [param z] around the opening
 ## [param hole] (same section format), visible from both sides.
-static func _bulkhead(s: ModelSurface, sec: PackedFloat32Array, hole: PackedFloat32Array, z: float, front: bool) -> void:
+static func _bulkhead(s: ModelSurface, sec: PackedFloat32Array, hole: PackedFloat32Array, z: float) -> void:
 	var n := 40
 	var outer := PackedVector3Array()
 	var inner := PackedVector3Array()
@@ -522,8 +522,6 @@ static func _bulkhead(s: ModelSurface, sec: PackedFloat32Array, hole: PackedFloa
 			var c := s.add_vertex(inner[k1] + off, facing, Vector2(inner[k1].x, inner[k1].y), Color(0.95, 0.0, 0.0))
 			var d := s.add_vertex(inner[k] + off, facing, Vector2(inner[k].x, inner[k].y), Color(0.95, 0.0, 0.0))
 			_quad_facing(s, a, b, c, d, facing)
-	if front:
-		return
 
 
 ## Emits quad a-b-c-d (in order around) with its front towards [param normal].
@@ -638,10 +636,10 @@ static func _exterior(s: Dictionary) -> void:
 	for sx: float in [1.0, -1.0]:
 		var skid := ModelPath.new(PackedVector3Array([Vector3(1.28 * sx, 0.3, -3.62), Vector3(1.28 * sx, 0.1, -3.3),
 			Vector3(1.28 * sx, 0.055, -2.85), Vector3(1.28 * sx, 0.055, 1.6), Vector3(1.28 * sx, 0.09, 2.0)]), 6)
-		var len := skid.total_length()
-		ModelShapes.sweep(skid, ModelShapes.cap_rows(len, 0.35, 0.05), 10, Vector3.UP,
+		var skid_len := skid.total_length()
+		ModelShapes.sweep(skid, ModelShapes.cap_rows(skid_len, 0.35, 0.05), 10, Vector3.UP,
 				func(sv: float, _th: float) -> Vector2:
-					var rr := 0.055 * ModelShapes.cap_factor(sv, len, 0.05)
+					var rr := 0.055 * ModelShapes.cap_factor(sv, skid_len, 0.05)
 					return Vector2(rr, rr)).emit(dark)
 		for z: float in [-2.4, 0.9]:
 			var cross := ModelPath.new(PackedVector3Array([Vector3(1.28 * sx, 0.04, z), Vector3(1.25 * sx, 0.42, z),
@@ -666,7 +664,7 @@ static func _exterior(s: Dictionary) -> void:
 		for c in 9:
 			var u := lerpf(u0, u1, float(c) / 8.0)
 			var p := _ring(sec, u)
-			var outward := Vector2(p.x - 0.0, p.y - sec[0]).normalized()
+			var outward := Vector2(p.x, p.y - sec[0]).normalized()
 			p += outward * 0.05
 			door.positions[door.index(r, c)] = Vector3(p.x, p.y, z)
 			if r > 0 and r < 5 and c < 8:
@@ -674,8 +672,8 @@ static func _exterior(s: Dictionary) -> void:
 				door.set_region(r, c, region)
 		door.row_v[r] = z
 	door.u_length = 1.6
-	door.emit(hull, true)
-	door.emit(glass, true, 1)
+	door.emit(hull)
+	door.emit(glass, false, 1)
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(1.3, 1.6, dz0 + 0.12)), Vector3(0.025, 0.1, 0.02), 0.008)
 	_rod(dark, Vector3(1.22, DOOR_Y1 + 0.09, DOOR_Z0 - 0.1), Vector3(1.2, DOOR_Y1 + 0.09, dz1 + 0.05), 0.022)
 	_rod(dark, Vector3(1.27, DOOR_Y0 - 0.06, DOOR_Z0 - 0.1), Vector3(1.27, DOOR_Y0 - 0.06, dz1 + 0.05), 0.02)

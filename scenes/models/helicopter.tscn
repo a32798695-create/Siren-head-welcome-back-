@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/models/helicopter_model.gd" id="1_heli"]
+
+[node name="Helicopter" type="Node3D"]
+script = ExtResource("1_heli")
+
+[node name="SeatMarker" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.48, 2, -1.9)
+
+[node name="DoorMarker" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.22, 1.58, -1.9)
+
+[node name="SoldierMarker" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.72, 0.75, -1.75)
