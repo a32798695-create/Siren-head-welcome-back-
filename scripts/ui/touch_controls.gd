@@ -69,6 +69,7 @@ func _ready() -> void:
 	_surface = Control.new()
 	_surface.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_surface.visible = false
 	_surface.draw.connect(_draw_controls)
 	add_child(_surface)
 

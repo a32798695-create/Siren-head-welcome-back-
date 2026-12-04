@@ -50,7 +50,7 @@ const HELI_DEPART_ACCEL := 3.2
 const HELI_DEPART_SPEED := 26.0
 const ARRIVAL_EXTRA_ALTITUDE := 12.0
 const TERRAIN_CLEARANCE := 34.0
-const PUSH_OUT_SPEED := 1.6
+const PUSH_OUT_SPEED := 4.2
 const PUSH_UP_SPEED := 0.9
 const GRAVITY := 9.8
 ## Siren Head reveal point relative to the spawn (§9.5).
@@ -90,6 +90,8 @@ var _seat_offset: Vector3
 var _fall_start: Vector3
 var _fall_velocity: Vector3
 var _fall_accel: Vector3
+## Camera rotation at the moment of the shove (the fall view starts from it).
+var _contact_look: Quaternion = Quaternion.IDENTITY
 var _cabin_look: Quaternion = Quaternion.IDENTITY
 var _stand_keys: Array[Transform3D] = []
 var _shake_noise: FastNoiseLite = FastNoiseLite.new()
@@ -419,6 +421,7 @@ func _on_push_contact() -> void:
 		tween.tween_callback(Callable(_interior_sound, "stop"))
 	# Free fall from where the camera is, with the helicopter's velocity plus
 	# the shove, solved to land exactly on the spawn point.
+	_contact_look = _camera.global_basis.get_rotation_quaternion()
 	_fall_start = _camera.global_position
 	_fall_velocity = _forward * _track_speed(_time) + _right * PUSH_OUT_SPEED + Vector3.UP * PUSH_UP_SPEED
 	_fall_accel = 2.0 * (_landing - _fall_start - _fall_velocity * FALL_TIME) / (FALL_TIME * FALL_TIME)
@@ -439,7 +442,8 @@ func _process_fall() -> void:
 	if ground_dir.length() < 0.5:
 		ground_dir = Vector3.DOWN
 	var to_ground := _look_basis(ground_dir).get_rotation_quaternion()
-	var look := to_heli.slerp(to_horizon, smoothstep(0.18, 0.55, u)).slerp(to_ground, smoothstep(0.55, 0.85, u))
+	var look := _contact_look.slerp(to_heli, smoothstep(0.0, 0.12, u))
+	look = look.slerp(to_horizon, smoothstep(0.2, 0.55, u)).slerp(to_ground, smoothstep(0.55, 0.85, u))
 	var roll := deg_to_rad(250.0) * smoothstep(0.1, 0.9, u) + sin(t * 7.0) * 0.12
 	var jitter := _noise_rotation(_time * 14.0, 2.5 * (1.0 - u * 0.4))
 	_camera.global_transform = Transform3D(Basis(look) * Basis(Vector3.BACK, roll) * jitter, pos)
