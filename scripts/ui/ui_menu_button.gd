@@ -17,8 +17,13 @@ const CAPTION_SLIDE := 12.0
 		caption = value
 		if _label:
 			_label.text = value
-			update_minimum_size()
+			_refresh_minimum_size()
 @export var caption_size: int = 34
+## Narrowest the button gets (wider when the caption needs it).
+@export var min_width: float = 340.0:
+	set(value):
+		min_width = value
+		_refresh_minimum_size()
 ## Width of the hover sweep.
 @export var sweep_width: float = 380.0
 
@@ -53,14 +58,19 @@ func _ready() -> void:
 	button_down.connect(_set_hot.bind(true))
 	pressed.connect(_on_pressed)
 	resized.connect(_layout_label)
+	_refresh_minimum_size()
 	_apply_hover()
 
 
-func _get_minimum_size() -> Vector2:
+## Button computes its own minimum size natively (a script _get_minimum_size()
+## is not consulted), so the caption's needs go into custom_minimum_size.
+func _refresh_minimum_size() -> void:
 	if _label == null:
-		return Vector2(0.0, MIN_HEIGHT)
+		custom_minimum_size = Vector2(min_width, MIN_HEIGHT)
+		return
 	var label_size := _label.get_combined_minimum_size()
-	return Vector2(CAPTION_INDENT + CAPTION_SLIDE + label_size.x + 16.0, maxf(MIN_HEIGHT, label_size.y + 12.0))
+	custom_minimum_size = Vector2(maxf(min_width, CAPTION_INDENT + CAPTION_SLIDE + label_size.x + 16.0),
+			maxf(MIN_HEIGHT, label_size.y + 12.0))
 
 
 func _draw() -> void:

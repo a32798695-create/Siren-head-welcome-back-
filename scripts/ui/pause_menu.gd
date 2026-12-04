@@ -123,14 +123,14 @@ func _build_confirm() -> Control:
 	var cancel := UIMenuButton.new()
 	cancel.caption = "KEEP SURVIVING"
 	cancel.caption_size = 32
-	cancel.custom_minimum_size.x = 380.0
+	cancel.min_width = 380.0
 	cancel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	cancel.pressed.connect(_hide_confirm)
 	box.add_child(cancel)
 	_confirm_yes = UIMenuButton.new()
 	_confirm_yes.caption = "QUIT TO MAIN MENU"
 	_confirm_yes.caption_size = 32
-	_confirm_yes.custom_minimum_size.x = 380.0
+	_confirm_yes.min_width = 380.0
 	_confirm_yes.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_confirm_yes.pressed.connect(_on_quit_confirmed)
 	box.add_child(_confirm_yes)
@@ -141,7 +141,7 @@ func _add_button(caption: String, caption_size: int) -> UIMenuButton:
 	var button := UIMenuButton.new()
 	button.caption = caption
 	button.caption_size = caption_size
-	button.custom_minimum_size.x = 340.0
+	button.min_width = 340.0
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_menu.add_child(button)
 	return button

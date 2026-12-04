@@ -215,7 +215,7 @@ func _add_button(caption: String, caption_size: int) -> UIMenuButton:
 	button.caption = caption
 	button.caption_size = caption_size
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	button.custom_minimum_size.x = 340.0
+	button.min_width = 340.0
 	_menu.add_child(button)
 	_buttons.append(button)
 	return button

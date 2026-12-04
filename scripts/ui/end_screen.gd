@@ -132,7 +132,7 @@ func _add_label(font_size: int, color: Color, tracking: int) -> Label:
 func _add_button(caption_size: int) -> UIMenuButton:
 	var button := UIMenuButton.new()
 	button.caption_size = caption_size
-	button.custom_minimum_size.x = 340.0
+	button.min_width = 340.0
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_column.add_child(button)
 	return button
