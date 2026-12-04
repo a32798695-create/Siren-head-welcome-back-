@@ -1,0 +1,14 @@
+# Godot 4+ generated / local data
+.godot/
+/android/
+
+# Build outputs
+/build/
+*.apk
+*.aab
+*.idsig
+
+# Credentials (never commit)
+*.keystore
+*.jks
+export_credentials.cfg

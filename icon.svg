@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="moon" cx="0.62" cy="0.28" r="0.75">
+      <stop offset="0" stop-color="#5d6b78"/>
+      <stop offset="0.35" stop-color="#28313b"/>
+      <stop offset="1" stop-color="#07090c"/>
+    </radialGradient>
+    <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9aa8b4" stop-opacity="0"/>
+      <stop offset="1" stop-color="#9aa8b4" stop-opacity="0.38"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="44" fill="url(#moon)"/>
+  <!-- distant pines -->
+  <path fill="#141a20" d="M0 200 L14 120 L28 200 Z M30 210 L46 96 L62 210 Z M196 206 L214 92 L232 206 Z M226 212 L242 130 L256 212 Z"/>
+  <!-- creature: pole, sirens, wires -->
+  <g fill="#050505">
+    <rect x="124" y="36" width="7" height="86"/>
+    <path d="M131 52 L170 34 L176 62 L131 64 Z"/>
+    <ellipse cx="173" cy="48" rx="6" ry="15"/>
+    <path d="M124 74 L84 60 L80 90 L124 88 Z"/>
+    <ellipse cx="82" cy="75" rx="6" ry="16"/>
+  </g>
+  <g fill="#a8b2b8">
+    <ellipse cx="174" cy="48" rx="3" ry="9"/>
+    <ellipse cx="81" cy="75" rx="3" ry="9.5"/>
+  </g>
+  <path d="M168 60 C160 80 150 92 132 104 M90 88 C100 104 112 110 124 112" stroke="#050505" stroke-width="2.5" fill="none"/>
+  <!-- emaciated body -->
+  <path fill="#1d120d" d="M112 120 C118 114 138 114 144 120 L150 132 C146 150 142 160 138 168 L140 182 L136 236 L131 236 L128 186 L124 236 L119 236 L116 182 L118 168 C114 160 110 150 106 132 Z"/>
+  <!-- long arms with claws -->
+  <path d="M108 128 C100 160 98 190 96 222 M148 128 C156 160 158 190 160 222" stroke="#1d120d" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <path d="M96 222 l-6 18 M96 222 l-1 20 M96 222 l5 18 M160 222 l6 18 M160 222 l1 20 M160 222 l-5 18" stroke="#1d120d" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- ground fog -->
+  <rect y="150" width="256" height="106" rx="0" fill="url(#fog)"/>
+  <rect width="256" height="256" rx="44" fill="none" stroke="#000" stroke-opacity="0.6" stroke-width="6"/>
+</svg>
