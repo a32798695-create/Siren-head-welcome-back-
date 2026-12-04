@@ -27,6 +27,9 @@ var row_v := PackedFloat32Array()
 var u_length := 1.0
 ## Starting texture u coordinate.
 var u_offset := 0.0
+## Optional texture u of every emitted column (cols + 1 entries for closed
+## grids, cols for open ones); overrides [member u_length] / [member u_offset].
+var col_u := PackedFloat32Array()
 ## Optional region id of every quad ((rows - 1) × cols, row-major; empty = all
 ## region 0). [method emit] only emits the quads of one region, so one grid
 ## can be split into several surfaces (hull and glass) or get holes (a region
@@ -179,7 +182,8 @@ func emit(surface: ModelSurface, flip: bool = false, region: int = 0) -> void:
 		for oc in out_cols:
 			var c := oc % cols
 			var i := r * cols + c
-			var u := u_offset + u_length * float(oc) / float(cols if closed else maxi(cols - 1, 1))
+			var u := col_u[oc] if not col_u.is_empty() \
+					else u_offset + u_length * float(oc) / float(cols if closed else maxi(cols - 1, 1))
 			var uv := Vector2(u, row_v[r])
 			if skinned:
 				var k := i * 4

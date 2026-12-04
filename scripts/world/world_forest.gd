@@ -27,6 +27,7 @@ var _bucket_half := 0.0
 var _buckets: Array[PackedInt32Array] = []
 var _near_instances: Array[MultiMeshInstance3D] = []
 var _far_instances: Array[MultiMeshInstance3D] = []
+var _shadow_instances: Array[MultiMeshInstance3D] = []
 var _cast_shadows := true
 
 
@@ -67,8 +68,24 @@ func build_visuals(cast_shadows := true) -> void:
 			var ids := PackedInt32Array(cells[key][v])
 			if ids.is_empty():
 				continue
-			_near_instances.append(_make_cell(ids, WorldTreeMeshes.near_mesh(v), WorldMaterials.tree_near(), "Near_%d_%d_%d" % [key.x, key.y, v]))
-			_far_instances.append(_make_cell(ids, WorldTreeMeshes.far_mesh(v), WorldMaterials.tree_far(), "Far_%d_%d_%d" % [key.x, key.y, v]))
+			var near := _make_cell(ids, WorldTreeMeshes.near_mesh(v), WorldMaterials.tree_near(), "Near_%d_%d_%d" % [key.x, key.y, v])
+			var far := _make_cell(ids, WorldTreeMeshes.far_mesh(v), WorldMaterials.tree_far(), "Far_%d_%d_%d" % [key.x, key.y, v])
+			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_near_instances.append(near)
+			_far_instances.append(far)
+			if _cast_shadows:
+				# Shadows inside the near range come from the light far mesh
+				# (a quarter of the triangles; it shares the far MultiMesh).
+				var proxy := MultiMeshInstance3D.new()
+				proxy.name = "Shadow_%d_%d_%d" % [key.x, key.y, v]
+				proxy.multimesh = far.multimesh
+				proxy.material_override = WorldMaterials.tree_far()
+				proxy.layers = WorldMaterials.OUTDOOR_LAYER
+				proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				proxy.visibility_range_end_margin = 3.0
+				add_child(proxy)
+				_shadow_instances.append(proxy)
 
 
 ## Adds trunk colliders (physics layer 1) for trees inside `bounds`.
@@ -107,6 +124,8 @@ func apply_graphics(config: Dictionary) -> void:
 	var near_end := NEAR_DISTANCE[clampi(int(config["quality"]), 0, 3)] + half_diag
 	var far_end := float(config["tree_draw_distance"]) + half_diag
 	for mmi in _near_instances:
+		mmi.visibility_range_end = near_end
+	for mmi in _shadow_instances:
 		mmi.visibility_range_end = near_end
 	for mmi in _far_instances:
 		mmi.visibility_range_begin = near_end

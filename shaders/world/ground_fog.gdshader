@@ -20,6 +20,9 @@ uniform float seed_offset = 0.0;
 uniform vec2 wind = vec2(0.55, 0.22);
 uniform int detail = 1;
 uniform float forward_scatter = 1.6;
+// Moon- and skylight scattered inside the mist: keeps it faintly visible
+// against the dark forest floor even where no light reaches it directly.
+uniform float self_light = 0.045;
 
 varying vec3 v_world;
 varying float v_valley;
@@ -56,8 +59,12 @@ void fragment() {
 	float near_fade = smoothstep(1.2, 6.5, dist);
 	float edge_fade = 1.0 - smoothstep(edge_radius * 0.5, edge_radius, length(to_cam.xz));
 	float facing = clamp(abs(to_cam.y) / max(dist, 0.001) * 5.0, 0.0, 1.0);
-	ALPHA = clamp(density * layer_alpha * near_fade * edge_fade * mix(0.4, 1.0, facing), 0.0, 1.0);
+	// Sheets seen edge-on (especially those above eye height) fade out so they
+	// never read as a flat ceiling.
+	float above = step(CAMERA_POSITION_WORLD.y, v_world.y);
+	ALPHA = clamp(density * layer_alpha * near_fade * edge_fade * mix(mix(0.4, 0.12, above), 1.0, facing), 0.0, 1.0);
 	ALBEDO = fog_albedo;
+	EMISSION = fog_albedo * self_light;
 }
 
 void light() {

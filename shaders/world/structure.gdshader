@@ -16,8 +16,8 @@ uniform sampler2D noise_cells : hint_default_white, repeat_enable, filter_linear
 uniform sampler2D noise_normal : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform vec3 wood_dark : source_color = vec3(0.07, 0.05, 0.035);
 uniform vec3 wood_light : source_color = vec3(0.26, 0.19, 0.13);
-uniform vec3 weathered_dark : source_color = vec3(0.1, 0.095, 0.088);
-uniform vec3 weathered_light : source_color = vec3(0.33, 0.32, 0.3);
+uniform vec3 weathered_dark : source_color = vec3(0.075, 0.07, 0.064);
+uniform vec3 weathered_light : source_color = vec3(0.24, 0.23, 0.215);
 uniform vec3 rust_color : source_color = vec3(0.23, 0.1, 0.045);
 uniform vec3 moss_color : source_color = vec3(0.07, 0.1, 0.04);
 uniform vec3 grime_color : source_color = vec3(0.035, 0.03, 0.025);
@@ -61,7 +61,7 @@ void fragment() {
 		vec3 fresh = mix(wood_dark, wood_light, grain * 0.7 + fine * 0.3);
 		vec3 grey = mix(weathered_dark, weathered_light, grain * 0.6 + fine * 0.4);
 		col = mix(fresh, grey, clamp(exposure * 0.75 + rnd * 0.25, 0.0, 1.0));
-		col *= 0.7 + rnd * 0.5;
+		col *= 0.8 + rnd * 0.32;
 		col = mix(col, wood_dark * 0.45, knots);
 		float crack = 1.0 - smoothstep(0.0, 0.035, abs(fine - 0.5));
 		col *= 1.0 - crack * 0.55;
@@ -128,8 +128,8 @@ void fragment() {
 	}
 
 	// Exterior weathering: water streaks, dark grime and moss near the ground.
-	float streak = texture(noise_detail, vec2((v_local.x + v_local.z) * 1.7, v_local.y * 0.09) + rnd * 0.1).r;
-	col *= mix(1.0, 0.72 + streak * 0.4, exposure * 0.6);
+	float streak = texture(noise_detail, vec2((v_local.x + v_local.z) * 0.8, v_local.y * 0.06) + rnd * 0.1).r;
+	col *= mix(1.0, 0.82 + streak * 0.26, exposure * 0.6);
 	if (grime_height > 0.0) {
 		float low = 1.0 - smoothstep(0.0, grime_height, v_local.y + (streak - 0.5) * 0.4);
 		col = mix(col, grime_color, low * 0.55);

@@ -19,9 +19,9 @@ const AMBIENT_COLOR := Color(0.13, 0.15, 0.2)
 @export var fog_end_factor := 0.94
 @export var fog_begin := 1.5
 @export var fog_curve := 0.8
-@export var ambient_energy := 0.55
-@export var moon_energy := 0.32
-@export var exposure := 1.25
+@export var ambient_energy := 1.2
+@export var moon_energy := 0.42
+@export var exposure := 1.3
 
 var environment: Environment
 var world_environment: WorldEnvironment

@@ -25,6 +25,7 @@ func build(hf: WorldHeightfield, region: Rect2, with_collision: bool) -> void:
 			mi.mesh = _build_chunk(hf, cx * CHUNK_QUADS, cz * CHUNK_QUADS)
 			mi.material_override = material
 			mi.layers = WorldMaterials.OUTDOOR_LAYER
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 	if with_collision:
 		_build_collision(hf)

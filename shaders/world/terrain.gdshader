@@ -91,8 +91,8 @@ void fragment() {
 
 	float puddle_n = texture(noise_detail, vec2(along * 0.043, lat * 0.11) + vec2(0.37, 0.13)).r;
 	float puddle_field = puddle_n + rut * 0.2 + ditch * 0.16 - crown_strip * 0.25 - (1.0 - max(road_mask, ditch)) * 0.6;
-	float puddle = smoothstep(0.6, 0.64, puddle_field);
-	float wet = smoothstep(0.5, 0.6, puddle_field);
+	float puddle = smoothstep(0.72, 0.76, puddle_field);
+	float wet = smoothstep(0.6, 0.72, puddle_field);
 	base_col = mix(base_col, base_col * 0.55, wet);
 	base_col = mix(base_col, puddle_tint, puddle);
 	rough = mix(rough, 0.35, wet);
@@ -112,5 +112,5 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.35, 0.7, wet);
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	EMISSION = sky_reflection * fresnel * puddle;
+	EMISSION = sky_reflection * fresnel * puddle * 0.6;
 }

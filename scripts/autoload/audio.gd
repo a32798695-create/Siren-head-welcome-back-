@@ -257,7 +257,10 @@ func play_ui(id: StringName = &"ui_click") -> void:
 # --- Generation and cache -------------------------------------------------------------
 
 ## Loads every cached sound (a few milliseconds for the whole catalog) and
-## queues one worker task per sound that still has to be synthesised.
+## queues one worker task per sound that still has to be synthesised. The
+## tasks are high priority: low-priority tasks only get a fraction of the
+## pool (threading/worker_pool/low_priority_thread_ratio) and would run the
+## first-launch synthesis almost serially.
 func _start_generation() -> void:
 	_generation_started_usec = Time.get_ticks_usec()
 	_ids = SynthCatalog.ids()
@@ -272,7 +275,7 @@ func _start_generation() -> void:
 			_streams[id] = cached
 			_done_weight += SynthCatalog.weight(id)
 			continue
-		var task_id: int = WorkerThreadPool.add_task(_produce.bind(i), false, "Synthesise %s" % id)
+		var task_id: int = WorkerThreadPool.add_task(_produce.bind(i), true, "Synthesise %s" % id)
 		_pending[task_id] = i
 	_progress = clampf(_done_weight / maxf(_total_weight, 0.001), 0.0, 1.0 if _pending.is_empty() else 0.999)
 
