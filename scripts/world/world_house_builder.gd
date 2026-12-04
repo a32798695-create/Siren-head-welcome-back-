@@ -174,7 +174,7 @@ func _build_foundation_and_floor() -> void:
 	var stone := Color(0.42, 0.4, 0.37)
 	_part(MAT_BRICK, EXPOSED, stone)
 	var top := FLOOR_Y - 0.28
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		_mb.add_box(Transform3D(Basis(), Vector3(0.0, (top - 0.3) * 0.5, side * (depth * 0.5 + WALL_T * 0.5 - 0.11))), Vector3(width + WALL_T + 0.02, top + 0.3, 0.22))
 		_mb.add_box(Transform3D(Basis(), Vector3(side * (width * 0.5 + WALL_T * 0.5 - 0.11), (top - 0.3) * 0.5, 0.0)), Vector3(0.22, top + 0.3, depth + WALL_T))
 	# Dark void under the floor (seen through holes) and joists.
@@ -235,8 +235,8 @@ func _build_walls() -> void:
 	if _split_x < INF:
 		_partition()
 	# Corner trim boards.
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
 			_part(MAT_WOOD, EXPOSED)
 			_mb.add_box(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * (hw + WALL_T * 0.5), (FLOOR_Y - 0.3 + _eave_y) * 0.5, sz * (hd + WALL_T * 0.5))),
 					Vector3(_eave_y - FLOOR_Y + 0.3, 0.12, 0.12))
@@ -291,14 +291,14 @@ func _wall(start: Vector3, along: Vector3, outward: Vector3, length: float, open
 		var mid_u := (o.x + o.y) * 0.5
 		var h := o.w - v0
 		_part(MAT_WOOD, SHELTERED)
-		for u in [o.x + 0.015, o.y - 0.015]:
+		for u: float in [o.x + 0.015, o.y - 0.015]:
 			_mb.add_box(Transform3D(basis, start + along * u + up * (FLOOR_Y + v0 + h * 0.5)), Vector3(0.03, h, WALL_T))
 		_mb.add_box(Transform3D(basis, start + along * mid_u + up * (FLOOR_Y + o.w - 0.015)), Vector3(o.y - o.x, 0.03, WALL_T))
 		if not is_door:
 			_mb.add_box(Transform3D(basis, start + along * mid_u + up * (FLOOR_Y + v0 + 0.015)), Vector3(o.y - o.x, 0.03, WALL_T))
 		var trim := outward * (WALL_T * 0.5 + 0.02)
 		_part(MAT_PAINT, EXPOSED, Color(0.5, 0.5, 0.46))
-		for u in [o.x - 0.045, o.y + 0.045]:
+		for u: float in [o.x - 0.045, o.y + 0.045]:
 			_mb.add_box(Transform3D(Basis(along, PI * 0.5) * basis, start + along * u + up * (FLOOR_Y + v0 + h * 0.5) + trim), Vector3(0.09, 0.025, h + 0.09))
 		_mb.add_box(Transform3D(basis, start + along * mid_u + up * (FLOOR_Y + o.w + 0.06) + trim), Vector3(o.y - o.x + 0.24, 0.12, 0.03))
 		if not is_door:
@@ -378,7 +378,7 @@ func _partition() -> void:
 		if v < 2.0:
 			segs = _subtract(segs, gap0, gap1)
 		for seg in segs:
-			for face in [-1.0, 1.0]:
+			for face: float in [-1.0, 1.0]:
 				_part(MAT_PAINT if _lining_painted else MAT_WOOD, SHELTERED, _lining_paint)
 				_mb.add_box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(_split_x + face * 0.05, FLOOR_Y + v + LINING_H * 0.5, (seg.x + seg.y) * 0.5)),
 						Vector3(seg.y - seg.x, LINING_H - 0.006, 0.02))
@@ -410,7 +410,7 @@ func _build_roof() -> void:
 		_part(MAT_WOOD, SHELTERED)
 		_mb.add_box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(jx, _eave_y - 0.06, 0.0)), Vector3(depth, 0.12, 0.06))
 		jx += 1.2
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var down := Vector3(0.0, -sin(_pitch), side * cos_p)
 		var normal := Vector3(0.0, cos_p, side * sin(_pitch))
 		var eave_pt := ridge + down * slope_len
@@ -473,12 +473,12 @@ func _build_roof() -> void:
 			_part(MAT_WOOD, EXPOSED)
 			_mb.add_box(Transform3D(Basis(), Vector3((seg.x + seg.y) * 0.5, eave_pt.y - 0.06, eave_pt.z + side * 0.02)), Vector3(seg.y - seg.x, 0.18, 0.03))
 		# Rake boards along both gable edges.
-		for gx in [x0, x1]:
+		for gx: float in [x0, x1]:
 			_mb.add_beam(ridge + Vector3(gx, 0.0, 0.0) + normal * 0.03, eave_pt + Vector3(gx, 0.0, 0.0) + normal * 0.03, 0.035, 0.18, normal)
 		_collider(Transform3D(plane, ridge + down * (slope_len * 0.5) + normal * 0.05), Vector3(x1 - x0, 0.12, slope_len))
 	# Ridge cap.
 	_part(MAT_TIN if _tin_roof else MAT_WOOD, EXPOSED, _roof_paint)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var cap_down := Vector3(0.0, -sin(_pitch), side * cos(_pitch))
 		var cap_normal := Vector3(0.0, cos(_pitch), side * sin(_pitch))
 		_mb.add_box(Transform3D(Basis(Vector3.RIGHT, side * _pitch), ridge + cap_down * 0.1 + cap_normal * 0.055), Vector3(x1 - x0 + 0.02, 0.012, 0.22))
@@ -516,7 +516,7 @@ func _build_porch_and_steps() -> void:
 			z -= bw
 		_part(MAT_WOOD, PORCH)
 		_mb.add_box(Transform3D(Basis(), Vector3((_porch_x0 + _porch_x1) * 0.5, FLOOR_Y * 0.5 - 0.02, deck_front + 0.02)), Vector3(_porch_x1 - _porch_x0, FLOOR_Y + 0.06, 0.04))
-		for x in [_porch_x0 + 0.02, _porch_x1 - 0.02]:
+		for x: float in [_porch_x0 + 0.02, _porch_x1 - 0.02]:
 			_mb.add_box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, FLOOR_Y * 0.5 - 0.02, (front_z + deck_front) * 0.5)), Vector3(_porch_depth, FLOOR_Y + 0.06, 0.04))
 		_collider(Transform3D(Basis(), Vector3((_porch_x0 + _porch_x1) * 0.5, FLOOR_Y * 0.5 - 0.05, (front_z + deck_front) * 0.5)), Vector3(_porch_x1 - _porch_x0, FLOOR_Y + 0.1, _porch_depth))
 		_porch_roof(deck_front)
@@ -528,7 +528,7 @@ func _build_porch_and_steps() -> void:
 		var h := FLOOR_Y * float(2 - i) / 3.0
 		_mb.add_box(Transform3D(Basis(), Vector3(_door_x, h - 0.02, step_z - 0.17 - float(i) * 0.3)), Vector3(1.3, 0.04, 0.32))
 		_mb.add_box(Transform3D(Basis(), Vector3(_door_x, h * 0.5 - 0.02, step_z - 0.17 - float(i) * 0.3 + 0.14)), Vector3(1.26, h, 0.03))
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		_part(MAT_WOOD, PORCH)
 		_mb.add_beam(Vector3(_door_x + sx * 0.62, FLOOR_Y - 0.03, step_z), Vector3(_door_x + sx * 0.62, -0.05, step_z - 0.85), 0.05, 0.2, Vector3.UP)
 	# Ramp collider so the player walks up without a step-climber.
@@ -702,7 +702,7 @@ func _build_yard(yard_depth: float) -> void:
 	# Picket fence: side runs from the back corners towards the road, plus the
 	# front run when the yard is deep enough, with a gap at the path.
 	var fence_z := fence_front_z(yard_depth)
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		_fence(Vector3(sx * (hw + 1.2), 0.0, hd - 1.0), Vector3(sx * (hw + 1.2), 0.0, fence_z))
 	if yard_depth > 1.5:
 		_fence(Vector3(-hw - 1.2, 0.0, fence_z), Vector3(_door_x - 0.8, 0.0, fence_z))
@@ -723,7 +723,7 @@ func _fence(a: Vector3, b: Vector3) -> void:
 	var broken := Vector2(_rng.randf_range(0.2, 0.8) * length, _rng.randf_range(0.8, 2.0)) if _rng.randf() < 0.6 else Vector2(-10.0, 0.0)
 	var whole: Array[Vector2] = [Vector2(0.0, length)]
 	var runs := _subtract(whole, broken.x, broken.x + broken.y)
-	for rail_y in [0.3, 0.8]:
+	for rail_y: float in [0.3, 0.8]:
 		for seg in runs:
 			_part(MAT_WOOD, EXPOSED)
 			_mb.add_box(Transform3D(basis, a + dir * ((seg.x + seg.y) * 0.5) + Vector3(0.0, rail_y, 0.0)), Vector3(seg.y - seg.x, 0.07, 0.03))

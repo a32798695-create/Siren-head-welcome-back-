@@ -240,11 +240,11 @@ func _pole_head(mb: WorldMeshBuilder, frame: Basis, top: Vector3, transformer: b
 	var arm := top - up * 0.5
 	_paint(mb, MAT_WOOD, POLE_WOOD)
 	mb.add_box(Transform3D(frame, arm), Vector3(2.3, 0.1, 0.12))
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		_paint(mb, MAT_METAL, Color(0.3, 0.3, 0.3))
 		mb.add_beam(top - up * 1.25, arm + frame.x * (0.7 * float(side)) - up * 0.05, 0.04, 0.04, frame.z)
 	var points := PackedVector3Array()
-	for offset in [-0.95, -0.42, 0.95]:
+	for offset: float in [-0.95, -0.42, 0.95]:
 		var p: Vector3 = arm + frame.x * float(offset) + up * 0.05
 		_paint(mb, MAT_GLOSSY, Color(0.2, 0.3, 0.27))
 		mb.add_cylinder(Transform3D(frame, p), 0.05, 0.035, 0.15, 6, true)
@@ -335,7 +335,7 @@ func _car_mesh(missing_wheel: int) -> WorldMeshBuilder:
 	mb.add_box(Transform3D(Basis(Vector3.RIGHT, 0.03), Vector3(0.0, 0.88, l * 0.5 - 0.5)), Vector3(w - 0.06, 0.08, 0.95))
 	_paint(mb, MAT_METAL, paint)
 	mb.add_box(Transform3D(Basis(Vector3.RIGHT, 0.02), Vector3(0.0, roof_y, 0.2)), Vector3(w - 0.22, 0.07, 1.75))
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		var x := float(sx) * (w * 0.5 - 0.13)
 		_paint(mb, MAT_METAL, paint)
 		mb.add_beam(Vector3(x, 0.84, -0.86), Vector3(x, roof_y, -0.62), 0.07, 0.07, Vector3.RIGHT)
@@ -349,8 +349,8 @@ func _car_mesh(missing_wheel: int) -> WorldMeshBuilder:
 		mb.add_beam(Vector3(0.0, 0.86, -0.84), Vector3(0.0, 1.0, -0.78), w - 0.3, 0.02, Vector3.FORWARD)
 	if _rng.randf() < 0.5:
 		mb.add_beam(Vector3(0.0, 0.86, 1.34), Vector3(0.0, 1.38, 1.04), w - 0.3, 0.02, Vector3.FORWARD)
-	for sx in [-1.0, 1.0]:
-		for z in [-0.22, 0.62]:
+	for sx: float in [-1.0, 1.0]:
+		for z: float in [-0.22, 0.62]:
 			if _rng.randf() < 0.55:
 				mb.add_box(Transform3D(Basis(), Vector3(float(sx) * (w * 0.5 - 0.12), 1.12, float(z))), Vector3(0.02, 0.5, 0.74))
 	# Bumpers, grille, lamps.
@@ -360,10 +360,10 @@ func _car_mesh(missing_wheel: int) -> WorldMeshBuilder:
 	_paint(mb, MAT_METAL, Color(0.06, 0.06, 0.06))
 	mb.add_box(Transform3D(Basis(), Vector3(0.0, 0.64, -l * 0.5 - 0.006)), Vector3(w - 0.5, 0.22, 0.02))
 	_paint(mb, MAT_GLOSSY, Color(0.3, 0.3, 0.28))
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		mb.add_disc(Vector3(float(sx) * 0.64, 0.66, -l * 0.5 - 0.012), Vector3.FORWARD, 0.09, 10)
 	_paint(mb, MAT_GLOSSY, Color(0.25, 0.03, 0.02))
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		mb.add_box(Transform3D(Basis(), Vector3(float(sx) * 0.66, 0.66, l * 0.5 + 0.006)), Vector3(0.3, 0.1, 0.02))
 	# Wheels (one missing: the brake drum rests in the mud).
 	for k in 4:
@@ -470,7 +470,7 @@ func _sign(base: Vector3, s: float, index: int) -> void:
 # --- Barricades and fallen trunks at the road exits --------------------------------------------
 
 func _build_road_blocks(bounds: Rect2) -> void:
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var exit_x := float(side) * (bounds.size.x * 0.5 - 6.0) + bounds.get_center().x
 		var s := _road.distance_at_x(exit_x)
 		var p := _road.point_at(s)
@@ -494,8 +494,8 @@ func _barricade(pos: Vector3, across: Vector3, knocked: bool) -> void:
 		local.add_box(Transform3D(Basis(), Vector3(-1.05 + float(i) * 0.3, 0.98, 0.0)), Vector3(0.3, 0.22, 0.03))
 	_paint(local, MAT_PAINT, STRIPE_WHITE * 0.9)
 	local.add_box(Transform3D(Basis(), Vector3(0.0, 0.55, 0.0)), Vector3(2.4, 0.14, 0.03))
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
 			_paint(local, MAT_WOOD, Color.WHITE)
 			local.add_beam(Vector3(float(sx) * 1.0, 1.08, 0.0), Vector3(float(sx) * 1.0, 0.0, float(sz) * 0.42), 0.06, 0.06, Vector3.RIGHT)
 	var basis := Basis(across, Vector3.UP, across.cross(Vector3.UP))

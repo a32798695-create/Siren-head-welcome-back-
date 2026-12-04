@@ -72,7 +72,7 @@ func _place(hf: WorldHeightfield, mask: WorldPlacementMask, rng: RandomNumberGen
 	var expected := rect.get_area() * _DENSITY[kind]
 	var count := int(expected) + (1 if rng.randf() < expected - floorf(expected) else 0)
 	var hw := WorldRoad.HALF_WIDTH
-	for n in count:
+	for attempt in count:
 		var x := rect.position.x + rng.randf() * rect.size.x
 		var z := rect.position.y + rng.randf() * rect.size.y
 		var roll := rng.randf()

@@ -242,8 +242,8 @@ func _plan_houses(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		var pad_center := center + basis * Vector3(0.0, 0.0, (z_min + z_max) * 0.5)
 		var pad_half := Vector2(hw + 1.7, (z_max - z_min) * 0.5)
 		var floor_h := 0.0
-		for sx in [-1.0, 0.0, 1.0]:
-			for sz in [-1.0, 0.0, 1.0]:
+		for sx: float in [-1.0, 0.0, 1.0]:
+			for sz: float in [-1.0, 0.0, 1.0]:
 				var q := center + basis * Vector3(float(sx) * hw, 0.0, float(sz) * hd)
 				floor_h += _hf.get_height(q.x, q.z)
 		floor_h /= 9.0
@@ -339,8 +339,8 @@ func _choose_spawn(plans: Array[Dictionary], rng: RandomNumberGenerator) -> int:
 		var house_pos := house_xf.origin
 		var hs := float(plan["s"])
 		var side := float(plan["side"])
-		for ds in [-64.0, -56.0, -48.0, -40.0, 40.0, 48.0, 56.0, 64.0]:
-			for lat in [22.0, 25.0, 28.0]:
+		for ds: float in [-64.0, -56.0, -48.0, -40.0, 40.0, 48.0, 56.0, 64.0]:
+			for lat: float in [22.0, 25.0, 28.0]:
 				var s := hs + float(ds)
 				if s < 0.0 or s > _road.get_length():
 					continue
@@ -398,7 +398,7 @@ func _clearing_is_free(p: Vector3) -> bool:
 	var blocked := WorldPlacementMask.HOUSE | WorldPlacementMask.YARD
 	if _mask.has(p.x, p.z, blocked):
 		return false
-	for ring in [8.0, CLEARING_RADIUS + 2.0]:
+	for ring: float in [8.0, CLEARING_RADIUS + 2.0]:
 		for k in 12:
 			var a := TAU * float(k) / 12.0
 			if _mask.has(p.x + cos(a) * float(ring), p.z + sin(a) * float(ring), blocked):
