@@ -256,6 +256,8 @@ func play_ui(id: StringName = &"ui_click") -> void:
 
 # --- Generation and cache -------------------------------------------------------------
 
+## Loads every cached sound (a few milliseconds for the whole catalog) and
+## queues one worker task per sound that still has to be synthesised.
 func _start_generation() -> void:
 	_generation_started_usec = Time.get_ticks_usec()
 	_ids = SynthCatalog.ids()
@@ -263,32 +265,51 @@ func _start_generation() -> void:
 	DirAccess.make_dir_recursive_absolute(_cache_dir())
 	_remove_stale_caches()
 	for i in _ids.size():
-		_total_weight += SynthCatalog.weight(_ids[i])
-		var task_id: int = WorkerThreadPool.add_task(_produce.bind(i), false, "Synthesise %s" % _ids[i])
+		var id: StringName = _ids[i]
+		_total_weight += SynthCatalog.weight(id)
+		var cached: AudioStreamWAV = _load_cached(id)
+		if cached != null:
+			_streams[id] = cached
+			_done_weight += SynthCatalog.weight(id)
+			continue
+		var task_id: int = WorkerThreadPool.add_task(_produce.bind(i), false, "Synthesise %s" % id)
 		_pending[task_id] = i
+	_progress = clampf(_done_weight / maxf(_total_weight, 0.001), 0.0, 1.0 if _pending.is_empty() else 0.999)
 
 
-## Worker-thread task: loads sound `index` from the cache, or synthesises it
-## and writes it to the cache (via a temporary file renamed into place, so an
-## interrupted write never leaves a broken cache entry).
+## The cached stream for `id`, or null when missing or unreadable.
+func _load_cached(id: StringName) -> AudioStreamWAV:
+	var path: String = _cache_path(id)
+	if not FileAccess.file_exists(path):
+		return null
+	var stream := ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
+	if stream == null or stream.data.is_empty():
+		return null
+	return stream
+
+
+## Worker-thread task: synthesises sound `index` and writes it to the cache
+## (via a temporary file renamed into place, so an interrupted write never
+## leaves a broken cache entry).
 func _produce(index: int) -> void:
 	var id: StringName = _ids[index]
-	var path: String = _cache_path(id)
-	var stream: AudioStreamWAV = null
-	if FileAccess.file_exists(path):
-		stream = ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
-	if stream == null or stream.data.is_empty():
-		stream = SynthCatalog.build(id)
-		if stream != null:
-			var temp_path: String = path.get_basename() + ".part.res"
-			if ResourceSaver.save(stream, temp_path) == OK:
-				DirAccess.rename_absolute(temp_path, path)
+	var stream: AudioStreamWAV = SynthCatalog.build(id)
+	if stream != null:
+		var path: String = _cache_path(id)
+		var temp_path: String = path.get_basename() + ".part.res"
+		if ResourceSaver.save(stream, temp_path) == OK:
+			DirAccess.rename_absolute(temp_path, path)
 	_results_mutex.lock()
 	_results[index] = stream
 	_results_mutex.unlock()
 
 
 func _poll_generation() -> void:
+	if _pending.is_empty():
+		_progress = 1.0
+		generation_progress.emit(_progress)
+		_finish_generation()
+		return
 	var finished: Array[int] = []
 	for task_id: int in _pending:
 		if WorkerThreadPool.is_task_completed(task_id):
@@ -388,14 +409,16 @@ func _build_pools() -> void:
 		_free_3d.append(player_3d)
 
 
-## A free 2D player, stealing the oldest busy one when the pool is exhausted.
+## The least recently used free 2D player (so a stale reference held by a
+## caller is unlikely to touch a new sound), stealing the oldest busy one
+## when the pool is exhausted.
 func _take_2d() -> AudioStreamPlayer:
 	var player: AudioStreamPlayer
 	if _free_2d.is_empty():
 		player = _busy_2d.pop_front()
 		player.stop()
 	else:
-		player = _free_2d.pop_back()
+		player = _free_2d.pop_front()
 	_kill_fade(player)
 	_busy_2d.append(player)
 	return player
@@ -407,7 +430,7 @@ func _take_3d() -> AudioStreamPlayer3D:
 		player = _busy_3d.pop_front()
 		player.stop()
 	else:
-		player = _free_3d.pop_back()
+		player = _free_3d.pop_front()
 	_kill_fade(player)
 	_busy_3d.append(player)
 	return player

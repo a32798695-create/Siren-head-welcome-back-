@@ -22,7 +22,7 @@ const APPROACH_ALTITUDE := 62.0
 const APPROACH_SWING := 45.0
 ## Hover height above the ground: over the canopy (pines reach 30 m).
 const HOVER_ALTITUDE := 36.0
-const HOVER_OFFSET := 18.0
+const HOVER_OFFSET := 28.0
 const SEARCHLIGHT_ON_TIME := 4.6
 const SEARCHLIGHT_FADE := 1.4
 const SWELL_TIME := 6.6

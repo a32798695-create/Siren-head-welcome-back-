@@ -218,7 +218,7 @@ static func _boot(s: ModelSurface, rig: ModelRig, sw: ModelSkinWeights, side: in
 			var sn := sin(th)
 			var cs := cos(th)
 			var x := cx + w * roundness * signf(sn) * pow(absf(sn), 0.6)
-			var y := yc + (h * 0.5 * pow(absf(cs), 0.8) if cs >= 0.0 else -yc * pow(absf(cs), 0.22)) * signf(cs) * (1.0 if cs >= 0.0 else -1.0)
+			var y := yc + h * 0.5 * pow(cs, 0.8) if cs >= 0.0 else yc - yc * pow(-cs, 0.22)
 			y = lerpf(yc, y, maxf(roundness, 0.35))
 			var z := lerpf(z0, z1, t)
 			grid.positions[grid.index(r, c)] = Vector3(x, maxf(y, 0.0), z)
@@ -262,14 +262,21 @@ static func _glove(s: ModelSurface, rig: ModelRig, side: int) -> void:
 	var lengths := PackedFloat32Array([0.08, 0.088, 0.083, 0.068])
 	for f in 4:
 		var base := knuckle + basis.z * offsets[f] - dir * 0.012
-		var g := ModelShapes.rod(base, base + dir * lengths[f], 0.0105 - 0.001 * float(f) * 0.5, 6)
+		var g := _digit(base, dir, lengths[f], 0.0105 - 0.0005 * float(f))
 		g.set_rigid_bone(fingers)
 		g.emit(s)
 	var tb := rig.joint("thumb" + sfx)
 	var tdir := Vector3(0.12 * sx, -0.55, -0.83).normalized()
-	var thumb := ModelShapes.rod(tb - tdir * 0.01, tb + tdir * 0.062, 0.012, 6)
+	var thumb := _digit(tb - tdir * 0.01, tdir, 0.072, 0.012)
 	thumb.set_rigid_bone(rig.bone("thumb" + sfx))
 	thumb.emit(s)
+
+
+## A gloved finger: a tube open at the (hidden) base with a rounded tip.
+static func _digit(base: Vector3, dir: Vector3, length: float, radius: float) -> ModelGrid:
+	var prof := PackedVector2Array([Vector2(radius, 0.0), Vector2(radius, length - radius * 0.5),
+		Vector2(radius * 0.62, length - radius * 0.08), Vector2(0.0, length)])
+	return ModelShapes.lathe(prof, 6, Transform3D(ModelShapes.basis_y(dir, Vector3.BACK), base))
 
 
 static func _head(s: ModelSurface, rig: ModelRig) -> void:
