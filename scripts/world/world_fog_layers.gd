@@ -88,5 +88,8 @@ func _process(_delta: float) -> void:
 
 
 func _place(center: Vector2) -> void:
-	var snapped_center := Vector2(snappedf(center.x, SNAP), snappedf(center.y, SNAP))
-	global_position = Vector3(snapped_center.x, 0.0, snapped_center.y)
+	var snapped_center := Vector3(snappedf(center.x, SNAP), 0.0, snappedf(center.y, SNAP))
+	if is_inside_tree():
+		global_position = snapped_center
+	else:
+		position = snapped_center
