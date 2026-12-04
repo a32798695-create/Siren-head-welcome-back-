@@ -22,6 +22,7 @@ var remaining: float = 480.0:
 var _case_style: StyleBoxFlat
 var _lcd_style: StyleBoxFlat
 var _caption_font: Font
+var _backlight: GradientTexture2D
 
 
 func _ready() -> void:
@@ -40,6 +41,15 @@ func _ready() -> void:
 	_lcd_style.set_border_width_all(1)
 	_lcd_style.set_corner_radius_all(5)
 	_caption_font = UIStyle.tracked(UIStyle.ui_font(true), 2)
+	var glow := Gradient.new()
+	glow.colors = PackedColorArray([Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.0)])
+	_backlight = GradientTexture2D.new()
+	_backlight.gradient = glow
+	_backlight.fill = GradientTexture2D.FILL_RADIAL
+	_backlight.fill_from = Vector2(0.5, 0.5)
+	_backlight.fill_to = Vector2(1.0, 0.5)
+	_backlight.width = 64
+	_backlight.height = 32
 
 
 func _process(_delta: float) -> void:
@@ -53,7 +63,7 @@ func _draw() -> void:
 	var lcd := Rect2(Vector2(7.0, 7.0), WATCH_SIZE - Vector2(14.0, 14.0))
 	draw_style_box(_lcd_style, lcd)
 	# Backlight bloom in the middle of the LCD.
-	draw_circle(lcd.get_center(), lcd.size.y * 0.9, Color(color, 0.035))
+	draw_texture_rect(_backlight, lcd, false, color)
 
 	draw_string(_caption_font, lcd.position + Vector2(8.0, 13.0), "RESCUE IN", HORIZONTAL_ALIGNMENT_LEFT,
 			-1, 10, Color(color, 0.6))
@@ -68,7 +78,7 @@ func _draw() -> void:
 		_draw_digit(Vector2(x, origin.y), digits[i], color)
 		x += DIGIT_SIZE.x + DIGIT_GAP
 		if i == 1:
-			_draw_colon(Vector2(x - DIGIT_GAP * 0.5 + 1.0, origin.y), color)
+			_draw_colon(Vector2(x + 4.0 - DIGIT_GAP * 0.5, origin.y), color)
 			x += 8.0
 
 
@@ -80,7 +90,7 @@ func _draw_colon(top_left: Vector2, color: Color) -> void:
 	var blink := fmod(remaining, 1.0) > 0.5 or remaining <= 0.0
 	var dot_color := Color(color, 0.95) if blink else Color(color, 0.08)
 	for y: float in [DIGIT_SIZE.y * 0.3, DIGIT_SIZE.y * 0.72]:
-		var p := top_left + Vector2(-(DIGIT_SIZE.y - y) * SLANT, y)
+		var p := top_left + Vector2((DIGIT_SIZE.y - y) * SLANT, y)
 		draw_rect(Rect2(p - Vector2(1.6, 1.6), Vector2(3.2, 3.2)), dot_color)
 
 
