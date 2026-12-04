@@ -268,7 +268,7 @@ func _wall(start: Vector3, along: Vector3, outward: Vector3, length: float, open
 		var segments := _segments_for_row(-WALL_T * 0.5, length + WALL_T * 0.5, v, v + BOARD_H, openings)
 		for seg in segments:
 			_part(MAT_WOOD, EXPOSED)
-			var tilt := Basis(along, -0.06)
+			var tilt := Basis(along, 0.06)
 			var c := start + along * ((seg.x + seg.y) * 0.5) + up * (FLOOR_Y + v + BOARD_H * 0.5) + outer
 			_mb.add_box(Transform3D(tilt * basis, c), Vector3(seg.y - seg.x, BOARD_H + 0.025, 0.022))
 		v += BOARD_H
@@ -358,7 +358,7 @@ func _gable(side: float) -> void:
 		var yc := y + BOARD_H * 0.5
 		var half := maxf((_ridge_y - yc) / tan_p, 0.05)
 		_part(MAT_WOOD, EXPOSED)
-		_mb.add_box(Transform3D(Basis(Vector3.BACK, -side * 0.06) * Basis(Vector3.UP, PI * 0.5), Vector3(x_out, yc, 0.0)), Vector3(half * 2.0, BOARD_H + 0.025, 0.022))
+		_mb.add_box(Transform3D(Basis(Vector3.BACK, side * 0.06) * Basis(Vector3.UP, PI * 0.5), Vector3(x_out, yc, 0.0)), Vector3(half * 2.0, BOARD_H + 0.025, 0.022))
 		_part(MAT_WOOD, SHELTERED)
 		_mb.add_box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x_in, yc, 0.0)), Vector3(maxf(half * 2.0 - 0.3, 0.05), BOARD_H - 0.005, 0.02))
 		y += BOARD_H
@@ -462,9 +462,13 @@ func _build_roof() -> void:
 					_part(MAT_WOOD, EXPOSED, Color(0.6, 0.6, 0.6))
 					_mb.add_box(Transform3D(Basis(Vector3.RIGHT, side * 0.05) * plane, ridge + Vector3((seg.x + seg.y) * 0.5, 0.0, 0.0) + down * (rt + 0.15) + normal * 0.035), Vector3(seg.y - seg.x, 0.025, 0.32))
 				rt += 0.27
-		# Fascia along the eave.
-		_part(MAT_WOOD, EXPOSED)
-		_mb.add_box(Transform3D(Basis(), eave_pt + Vector3(0.0, -0.06, side * 0.02)), Vector3(x1 - x0 + 0.04, 0.18, 0.03))
+		# Fascia along the eave (the porch roof continues the front eave).
+		var fascia: Array[Vector2] = [Vector2(x0 - 0.02, x1 + 0.02)]
+		if side < 0.0 and _porch_depth > 0.0:
+			fascia = _subtract(fascia, _porch_x0 - 0.15, _porch_x1 + 0.15)
+		for seg in fascia:
+			_part(MAT_WOOD, EXPOSED)
+			_mb.add_box(Transform3D(Basis(), Vector3((seg.x + seg.y) * 0.5, eave_pt.y - 0.06, eave_pt.z + side * 0.02)), Vector3(seg.y - seg.x, 0.18, 0.03))
 		# Rake boards along both gable edges.
 		for gx in [x0, x1]:
 			_mb.add_beam(ridge + Vector3(gx, 0.0, 0.0) + normal * 0.03, eave_pt + Vector3(gx, 0.0, 0.0) + normal * 0.03, 0.035, 0.18, normal)
@@ -472,7 +476,9 @@ func _build_roof() -> void:
 	# Ridge cap.
 	_part(MAT_TIN if _tin_roof else MAT_WOOD, EXPOSED, _roof_paint)
 	for side in [-1.0, 1.0]:
-		_mb.add_box(Transform3D(Basis(Vector3.RIGHT, side * (PI * 0.5 - _pitch)), ridge + Vector3(0.0, 0.06, side * 0.09)), Vector3(x1 - x0 + 0.02, 0.012, 0.22))
+		var cap_down := Vector3(0.0, -sin(_pitch), side * cos(_pitch))
+		var cap_normal := Vector3(0.0, cos(_pitch), side * sin(_pitch))
+		_mb.add_box(Transform3D(Basis(Vector3.RIGHT, side * _pitch), ridge + cap_down * 0.1 + cap_normal * 0.055), Vector3(x1 - x0 + 0.02, 0.012, 0.22))
 	# Collapse debris inside under the hole.
 	if _hole.has_area():
 		var hole_mid := _hole.position.y + _hole.size.y * 0.5
@@ -510,7 +516,7 @@ func _build_porch_and_steps() -> void:
 		for x in [_porch_x0 + 0.02, _porch_x1 - 0.02]:
 			_mb.add_box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, FLOOR_Y * 0.5 - 0.02, (front_z + deck_front) * 0.5)), Vector3(_porch_depth, FLOOR_Y + 0.06, 0.04))
 		_collider(Transform3D(Basis(), Vector3((_porch_x0 + _porch_x1) * 0.5, FLOOR_Y * 0.5 - 0.05, (front_z + deck_front) * 0.5)), Vector3(_porch_x1 - _porch_x0, FLOOR_Y + 0.1, _porch_depth))
-		_porch_roof(front_z, deck_front)
+		_porch_roof(deck_front)
 		_porch_railing(deck_front)
 	# Steps up to the deck (or to the door when there is no porch).
 	var step_z := deck_front if _porch_depth > 0.0 else front_z
@@ -529,9 +535,11 @@ func _build_porch_and_steps() -> void:
 	_collider(Transform3D(ramp_basis, Vector3(_door_x, FLOOR_Y * 0.5 - 0.06, step_z - ramp_len * 0.5)), Vector3(1.3, 0.1, ramp_len / cos(angle) + 0.1))
 
 
-func _porch_roof(front_z: float, deck_front: float) -> void:
-	var high := Vector3(0.0, _eave_y - 0.2, front_z)
-	var low := Vector3(0.0, FLOOR_Y + 2.38, deck_front - 0.25)
+func _porch_roof(deck_front: float) -> void:
+	# A low-pitch shed roof continuing the front eave of the main roof.
+	var eave := Vector3(0.0, _eave_y - OVERHANG * tan(_pitch), -depth * 0.5 - OVERHANG)
+	var high := Vector3(0.0, eave.y - 0.03, eave.z + 0.08)
+	var low := Vector3(0.0, FLOOR_Y + 2.26, deck_front - 0.25)
 	var dir := (low - high).normalized()
 	var length := high.distance_to(low)
 	var normal := Vector3.RIGHT.cross(dir).normalized()
@@ -543,26 +551,30 @@ func _porch_roof(front_z: float, deck_front: float) -> void:
 	var t := 0.0
 	while t < length:
 		_part(MAT_WOOD, PORCH)
-		_mb.add_box(Transform3D(plane, high + Vector3(cx, 0.0, 0.0) + dir * (t + 0.14)), Vector3(span, 0.02, 0.27))
+		_mb.add_box(Transform3D(plane, high + Vector3(cx, 0.0, 0.0) + dir * (t + 0.14) - normal * 0.01), Vector3(span, 0.02, 0.27))
 		t += 0.3
-	if _tin_roof or _rng.randf() < 0.5:
-		var sx := _porch_x0 - 0.15
-		while sx < _porch_x1 + 0.1:
+	var sx := _porch_x0 - 0.15
+	while sx < _porch_x1 + 0.1:
+		if _tin_roof or _rng.randf() < 0.85:
 			_part(MAT_TIN, EXPOSED, _roof_paint)
-			_mb.add_box(Transform3D(Basis(Vector3.RIGHT, _rng.randf_range(-0.02, 0.02)) * plane, high + Vector3(sx + 0.43, 0.0, 0.0) + dir * (length * 0.5) + normal * 0.03), Vector3(0.9, 0.012, length + 0.1))
-			sx += 0.82
-	# Header beam and posts (one may lean).
+			var jitter := Basis(Vector3.RIGHT, _rng.randf_range(-0.02, 0.02))
+			_mb.add_box(Transform3D(jitter * plane, high + Vector3(sx + 0.43, 0.0, 0.0) + dir * (length * 0.5) + normal * 0.02), Vector3(0.9, 0.012, length + 0.1))
+		sx += 0.82
+	# Header beam just under the roof and posts (one may lean).
+	var header_z := deck_front + 0.08
+	var roof_y := lerpf(high.y, low.y, clampf((high.z - header_z) / (high.z - low.z), 0.0, 1.0))
 	_part(MAT_WOOD, PORCH)
-	_mb.add_box(Transform3D(Basis(), Vector3(cx, low.y - 0.1, deck_front + 0.08)), Vector3(_porch_x1 - _porch_x0 + 0.1, 0.18, 0.1))
-	var posts := [_porch_x0 + 0.08, _porch_x1 - 0.08]
+	_mb.add_box(Transform3D(Basis(), Vector3(cx, roof_y - 0.11, header_z)), Vector3(_porch_x1 - _porch_x0 + 0.1, 0.18, 0.1))
+	var post_top := roof_y - 0.2
+	var posts: Array[float] = [_porch_x0 + 0.08, _porch_x1 - 0.08]
 	if _porch_x1 - _porch_x0 > 5.0:
 		posts.append(cx + (1.2 if _door_x < cx else -1.2))
-	for px: float in posts:
+	for px in posts:
 		var lean := _rng.randf_range(-0.05, 0.05) if _rng.randf() < 0.3 else 0.0
 		_part(MAT_WOOD, PORCH)
-		var foot := Vector3(px, FLOOR_Y, deck_front + 0.08)
-		_mb.add_beam(foot, foot + Vector3(lean, low.y - 0.2 - FLOOR_Y, 0.0), 0.11, 0.11, Vector3.BACK)
-		_collider(Transform3D(Basis(), foot + Vector3(0.0, (low.y - FLOOR_Y) * 0.5, 0.0)), Vector3(0.12, low.y - FLOOR_Y, 0.12))
+		var foot := Vector3(px, FLOOR_Y, header_z)
+		_mb.add_beam(foot, Vector3(px + lean, post_top, header_z), 0.11, 0.11, Vector3.BACK)
+		_collider(Transform3D(Basis(), Vector3(px, (FLOOR_Y + post_top) * 0.5, header_z)), Vector3(0.12, post_top - FLOOR_Y, 0.12))
 
 
 func _porch_railing(deck_front: float) -> void:
@@ -570,9 +582,9 @@ func _porch_railing(deck_front: float) -> void:
 		return
 	var rail_y := FLOOR_Y + 0.88
 	var z := deck_front + 0.08
-	var gap0 := _door_x - 0.7
-	var gap1 := _door_x + 0.7
-	for run in _subtract([Vector2(_porch_x0 + 0.1, _porch_x1 - 0.1)] as Array[Vector2], gap0, gap1):
+	var runs: Array[Vector2] = [Vector2(_porch_x0 + 0.1, _porch_x1 - 0.1)]
+	runs = _subtract(runs, _door_x - 0.7, _door_x + 0.7)
+	for run in runs:
 		_part(MAT_WOOD, PORCH)
 		_mb.add_box(Transform3D(Basis(), Vector3((run.x + run.y) * 0.5, rail_y, z)), Vector3(run.y - run.x, 0.06, 0.08))
 		var bx := run.x + 0.07
