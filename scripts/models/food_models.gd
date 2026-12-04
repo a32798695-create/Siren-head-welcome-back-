@@ -223,7 +223,7 @@ static func _can_mesh() -> ArrayMesh:
 		Vector2(0.0, 0.0045), Vector2(0.029, 0.0045), Vector2(0.0335, 0.0018), Vector2(0.0348, 0.0),
 		Vector2(0.0364, 0.0018), Vector2(r + 0.0002, 0.0055), Vector2(r + 0.0004, 0.0085),
 		Vector2(r - 0.0005, 0.0115), Vector2(r, 0.0145), Vector2(r + 0.0003, 0.016),
-		Vector2(r + 0.0003, 0.055), Vector2(r + 0.0003, 0.095), Vector2(r - 0.0003, 0.0968),
+		Vector2(r + 0.0003, 0.095), Vector2(r - 0.0003, 0.0968),
 		Vector2(r - 0.0001, 0.1), Vector2(r + 0.0003, 0.1035), Vector2(r + 0.0009, 0.107),
 		Vector2(r + 0.0006, 0.1098), Vector2(r - 0.0012, _CAN_HEIGHT), Vector2(_CAN_INNER, 0.1075),
 		Vector2(_CAN_INNER, 0.104), Vector2(_CAN_INNER + 0.0003, 0.012), Vector2(0.03, 0.0085),
@@ -232,7 +232,7 @@ static func _can_mesh() -> ArrayMesh:
 	var grid := ModelShapes.lathe(prof, cols)
 	for row in prof.size():
 		var y := prof[row].y
-		var outside := row <= 17
+		var outside := row <= 16
 		var label := outside and y >= 0.0159 and y <= 0.0951
 		var ao := 1.0
 		if not outside:
@@ -252,7 +252,7 @@ static func _can_mesh() -> ArrayMesh:
 	var hinge := Vector3(0.0, 0.1075, -0.0325)
 	var lid_basis := Basis(Vector3.RIGHT, deg_to_rad(-112.0)) * Basis(Vector3.FORWARD, 0.06)
 	var lid_xform := Transform3D(lid_basis, hinge) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, 0.0325))
-	var lid := ModelShapes.lathe(lid_prof, cols, lid_xform)
+	var lid := ModelShapes.lathe(lid_prof, 16, lid_xform)
 	for i in lid.positions.size():
 		# A slight dish where the opener bent it.
 		var local := lid_xform.affine_inverse() * lid.positions[i]
@@ -275,7 +275,7 @@ static func _beans_mesh() -> ArrayMesh:
 	lumps.frequency = 95.0
 	lumps.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	lumps.seed = 77
-	var rings := PackedFloat32Array([0.0, 0.006, 0.012, 0.018, 0.024, 0.029, 0.0335, _CAN_INNER])
+	var rings := PackedFloat32Array([0.0, 0.008, 0.016, 0.024, 0.031, _CAN_INNER])
 	var cols := 24
 	var grid := ModelGrid.new(rings.size(), cols, true)
 	for r in rings.size():
