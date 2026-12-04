@@ -38,8 +38,12 @@ const HEAD_HEIGHT := 11.3
 var looked_at: bool = false
 ## Debounced `looked_at` (drives Events.siren_head_seen).
 var seen: bool = false
-## Siren Head is inside the player's view cone (occluded or not).
+## Siren Head is inside the player's view cone within PLAYER_SIGHT_RANGE
+## (occluded or not).
 var in_view: bool = false
+## Some part of Siren Head is in view and unobstructed within the fog range
+## (it could be noticed, even if too far to count as "looked at").
+var visible: bool = false
 ## The ray from the player's eye to the chest is blocked (hidden behind cover).
 var chest_occluded: bool = false
 ## Siren Head has line of sight to the player.
@@ -121,6 +125,7 @@ func reset_contact() -> void:
 	looked_at = false
 	seen = false
 	in_view = false
+	visible = false
 	stare_time = 0.0
 	_unseen_time = UNSEEN_GRACE
 
@@ -155,16 +160,20 @@ func _read_camera(player) -> void:
 func _sample_player_view(head: Vector3, chest: Vector3, hips: Vector3, dt: float) -> void:
 	looked_at = false
 	in_view = false
+	visible = false
 	chest_occluded = false
 	if eye.distance_to(chest) <= FOG_HIDE_RANGE:
 		chest_occluded = not ray_clear(eye, chest)
 		for point: Vector3 in [head, chest, hips]:
-			if eye.distance_to(point) > PLAYER_SIGHT_RANGE or not point_in_view(point):
+			if not point_in_view(point):
 				continue
-			in_view = true
+			var near: bool = eye.distance_to(point) <= PLAYER_SIGHT_RANGE
+			if near:
+				in_view = true
 			var clear: bool = (not chest_occluded) if point == chest else ray_clear(eye, point)
 			if clear:
-				looked_at = true
+				visible = true
+				looked_at = near
 				break
 	if looked_at:
 		_unseen_time = 0.0

@@ -142,6 +142,12 @@ func brake(delta: float, decel: float = 4.0) -> void:
 	_advance(delta)
 
 
+## `p` made into a legal standing point: inside the play area, outside houses
+## (and nearby trunks), on the ground.
+func legalize(p: Vector3) -> Vector3:
+	return snap(_resolve_overlaps(clamp_to_bounds(p)))
+
+
 ## `p` clamped into the play area (minus a margin).
 func clamp_to_bounds(p: Vector3) -> Vector3:
 	var x: float = clampf(p.x, _bounds.position.x + BOUNDS_MARGIN, _bounds.end.x - BOUNDS_MARGIN)

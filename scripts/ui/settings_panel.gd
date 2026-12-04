@@ -54,6 +54,8 @@ func open() -> void:
 	_animate(true)
 	if not Settings.use_touch_controls():
 		_quality_buttons[clampi(Settings.quality, 0, _quality_buttons.size() - 1)].grab_focus()
+		# follow_focus scrolls while the panel is still sliding in; start at the top.
+		_scroll.set_deferred("scroll_vertical", 0)
 
 
 ## Hides the panel and emits `closed`.
