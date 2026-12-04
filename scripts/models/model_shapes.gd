@@ -116,23 +116,28 @@ static func cap_factor(s: float, length: float, cap: float) -> float:
 
 ## Appends a box with rounded edges of [param radius] and half extents
 ## [param half], centred on [param xform]'s origin (rigid transforms only).
-## UVs are planar per face in metres.
+## UVs are planar per face in metres. With [param soft] the box keeps only its
+## corners (12 triangles) and the rounding lives in the smooth normals only:
+## a cheap padded look for pouches and small parts.
 static func rounded_box(surface: ModelSurface, xform: Transform3D, half: Vector3, radius: float,
-		color: Color = Color.WHITE) -> void:
+		color: Color = Color.WHITE, soft: bool = false) -> void:
 	var r := clampf(radius, 0.0005, minf(half.x, minf(half.y, half.z)) * 0.95)
 	var inner := half - Vector3(r, r, r)
+	var n_pts := 2 if soft else 4
 	for axis in 3:
 		var ua := (axis + 1) % 3
 		var va := (axis + 2) % 3
-		var us := PackedFloat32Array([-half[ua], -inner[ua], inner[ua], half[ua]])
-		var vs := PackedFloat32Array([-half[va], -inner[va], inner[va], half[va]])
+		var us := PackedFloat32Array([-half[ua], half[ua]]) if soft \
+				else PackedFloat32Array([-half[ua], -inner[ua], inner[ua], half[ua]])
+		var vs := PackedFloat32Array([-half[va], half[va]]) if soft \
+				else PackedFloat32Array([-half[va], -inner[va], inner[va], half[va]])
 		for sgn: float in [-1.0, 1.0]:
 			var first := surface.vertex_count()
 			var tangent := Vector3.ZERO
 			tangent[ua] = 1.0
 			tangent = xform.basis * tangent
-			for j in 4:
-				for i in 4:
+			for j in n_pts:
+				for i in n_pts:
 					var q := Vector3.ZERO
 					q[axis] = sgn * half[axis]
 					q[ua] = us[i]
@@ -143,13 +148,17 @@ static func rounded_box(surface: ModelSurface, xform: Transform3D, half: Vector3
 					n[axis] = sgn
 					if d.length_squared() > 1e-12:
 						n = d.normalized()
-					surface.add_vertex(xform * (cq + n * r), (xform.basis * n).normalized(),
+					var p := cq + n * r
+					if soft:
+						p = q
+						n = (n * 0.55 + q / half * 0.45).normalized()
+					surface.add_vertex(xform * p, (xform.basis * n).normalized(),
 							Vector2(q[ua], q[va]), color, tangent)
-			for j in 3:
-				for i in 3:
-					var a := first + j * 4 + i
+			for j in n_pts - 1:
+				for i in n_pts - 1:
+					var a := first + j * n_pts + i
 					var b := a + 1
-					var dd := a + 4
+					var dd := a + n_pts
 					var e := dd + 1
 					if sgn > 0.0:
 						surface.add_triangle(a, e, b)

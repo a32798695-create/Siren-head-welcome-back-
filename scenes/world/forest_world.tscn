@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/forest_world.gd" id="1_forest"]
+
+[node name="ForestWorld" type="Node3D" groups=["world"]]
+script = ExtResource("1_forest")
