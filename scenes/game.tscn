@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/game/level.gd" id="1_level"]
+[ext_resource type="PackedScene" path="res://scenes/world/forest_world.tscn" id="2_world"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/ai/siren_head.tscn" id="4_siren_head"]
+[ext_resource type="PackedScene" path="res://scenes/cutscene/helicopter_intro.tscn" id="5_intro"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="7_touch"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="8_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/end_screen.tscn" id="9_end"]
+
+[node name="Level" type="Node3D"]
+script = ExtResource("1_level")
+
+[node name="World" parent="." instance=ExtResource("2_world")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="SirenHead" parent="." instance=ExtResource("4_siren_head")]
+
+[node name="IntroCutscene" parent="." instance=ExtResource("5_intro")]
+
+[node name="Loot" type="Node3D" parent="."]
+
+[node name="UI" type="Node" parent="."]
+
+[node name="HUD" parent="UI" instance=ExtResource("6_hud")]
+
+[node name="TouchControls" parent="UI" instance=ExtResource("7_touch")]
+
+[node name="PauseMenu" parent="UI" instance=ExtResource("8_pause")]
+
+[node name="EndScreen" parent="UI" instance=ExtResource("9_end")]
