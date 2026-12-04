@@ -84,9 +84,9 @@ func build(id: int, xform: Transform3D, seed: int, options: Dictionary) -> Node3
 	_eave_y = FLOOR_Y + WALL_HEIGHT
 	_ridge_y = _eave_y + depth * 0.5 * tan(_pitch)
 	_tin_roof = _rng.randf() < 0.65
-	_roof_paint = [Color(0.42, 0.42, 0.4), Color(0.36, 0.14, 0.1), Color(0.2, 0.26, 0.2)][_rng.randi() % 3]
+	_roof_paint = [Color(0.42, 0.42, 0.4), Color(0.36, 0.14, 0.1), Color(0.2, 0.26, 0.2)][_rng.randi() % 3] as Color
 	_lining_painted = _rng.randf() < 0.5
-	_lining_paint = [Color(0.45, 0.5, 0.42), Color(0.55, 0.5, 0.4), Color(0.4, 0.42, 0.48)][_rng.randi() % 3]
+	_lining_paint = [Color(0.45, 0.5, 0.42), Color(0.55, 0.5, 0.4), Color(0.4, 0.42, 0.48)][_rng.randi() % 3] as Color
 	if two_rooms:
 		_split_x = -width * 0.5 + width * _rng.randf_range(0.52, 0.6)
 		_partition_door_z = -depth * 0.5 + _rng.randf_range(1.1, 1.6)
@@ -128,9 +128,12 @@ func build(id: int, xform: Transform3D, seed: int, options: Dictionary) -> Node3
 	_build_door()
 	_build_interior_area(id)
 	if bool(options.get("light", false)):
-		_add_light("Light", Vector3((_split_x if two_rooms else 0.0) * 0.5 - (width * 0.25 if two_rooms else 0.0), _eave_y - 0.08, _rng.randf_range(-0.5, 0.5)), false)
+		# Bare bulb hanging from the ridge beam in the middle of the front room.
+		var room_x := (_split_x * 0.5 - width * 0.25) if two_rooms else 0.0
+		var bulb_y := FLOOR_Y + 2.3
+		_add_light("Light", Vector3(room_x, bulb_y, 0.0), false, _ridge_y - 0.17 - bulb_y)
 	if bool(options.get("porch_light", false)):
-		_add_light("PorchLight", Vector3(_door_x + 0.9, FLOOR_Y + 2.25, -depth * 0.5 - 0.35), true)
+		_add_light("PorchLight", Vector3(_door_x + 0.85, FLOOR_Y + 2.12, -depth * 0.5 - 0.3), true, 0.14)
 	_choose_loot()
 	info = {
 		"id": id,
@@ -632,17 +635,19 @@ func _build_interior() -> void:
 		_furnish(WorldFurniture.bed(_mb, _rng, floor_xf * Transform3D(Basis(), Vector3(room_b.end.x - 0.6, 0.0, hd - 1.06)), SHELTERED))
 		_furnish(WorldFurniture.shelf(_mb, _rng, floor_xf * Transform3D(_facing(Vector3.LEFT), Vector3(room_b.end.x - 0.2, 0.0, -hd + 1.4)), SHELTERED))
 		_furnish(WorldFurniture.crate(_mb, _rng, floor_xf * Transform3D(Basis(Vector3.UP, _rng.randf() * 0.5), Vector3(room_b.position.x + 0.45, 0.0, hd - 0.45)), 0.55, SHELTERED))
-		WorldFurniture.debris(_mb, _rng, floor_xf * Transform3D(Basis(), room_b.get_center() + Vector2.ZERO.x * Vector3.ZERO + Vector3(room_b.get_center().x - room_b.get_center().x, 0.0, 0.0)), 0.6, 3, SHELTERED)
-		_add_floor_loot(Vector3(room_b.get_center().x, 0.0, room_b.get_center().y))
-		_add_floor_loot(Vector3(room_b.position.x + 0.5, 0.0, -hd + 0.5))
+		WorldFurniture.debris(_mb, _rng, floor_xf * Transform3D(Basis(), Vector3(room_b.get_center().x, 0.0, -hd + 0.9)), 0.5, 3, SHELTERED)
+		_add_floor_loot(Vector3(room_b.get_center().x - 0.2, 0.0, room_b.get_center().y - 0.3))
 	else:
-		# One-room cabin: bed in the far back corner, shelf by the front.
-		var bed_x := hw - 0.6 if a_cx + 0.2 < 0.0 else hw - 0.6
-		_furnish(WorldFurniture.bed(_mb, _rng, floor_xf * Transform3D(Basis(), Vector3(bed_x, 0.0, hd - 1.06)), SHELTERED))
+		# One-room cabin: bed in the back corner, shelf and crate at the front.
+		_furnish(WorldFurniture.bed(_mb, _rng, floor_xf * Transform3D(Basis(), Vector3(hw - 0.6, 0.0, hd - 1.06)), SHELTERED))
 		_furnish(WorldFurniture.shelf(_mb, _rng, floor_xf * Transform3D(_facing(Vector3.LEFT), Vector3(hw - 0.2, 0.0, -hd + 1.2)), SHELTERED))
 		_furnish(WorldFurniture.crate(_mb, _rng, floor_xf * Transform3D(Basis(Vector3.UP, _rng.randf()), Vector3(hw - 1.6, 0.0, -hd + 0.45)), 0.5, SHELTERED))
-		_add_floor_loot(Vector3(hw - 1.4, 0.0, 0.2))
-	_add_floor_loot(Vector3(-hw + 0.5, 0.0, -hd + 0.55))
+		_add_floor_loot(Vector3(hw - 0.6, 0.0, -0.4))
+	# A floor spot in the front corner the door does not sweep.
+	var corner_x := -hw + 0.5
+	if _door_x - DOOR_W * 0.5 - 0.95 < corner_x + 0.3:
+		corner_x = _door_x + DOOR_W * 0.5 + 0.55
+	_add_floor_loot(Vector3(corner_x, 0.0, -hd + 0.5))
 
 
 ## Basis whose -Z looks along `dir` (horizontal).
@@ -682,11 +687,11 @@ func _build_yard(yard_depth: float) -> void:
 	var side := 1.0 if _fireplace_side == 0.0 else -_fireplace_side
 	if _fireplace_side == 0.0 and _rng.randf() < 0.5:
 		side = -1.0
-	# Barrels and a crate beside the house.
+	# Barrels and a crate beside the house, inside the fence line.
 	for i in _rng.randi_range(1, 2):
-		var p := Vector3(side * (hw + 0.7 + float(i) * 0.7), 0.0, hd - 0.8 - float(i) * 0.3)
+		var p := Vector3(side * (hw + 0.55), 0.0, hd - 0.5 - float(i) * 0.75)
 		_furnish(WorldFurniture.barrel(_mb, _rng, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), p), EXPOSED))
-	_furnish(WorldFurniture.crate(_mb, _rng, Transform3D(Basis(Vector3.UP, _rng.randf()), Vector3(side * (hw + 0.8), 0.0, hd - 2.4)), 0.6, EXPOSED))
+	_furnish(WorldFurniture.crate(_mb, _rng, Transform3D(Basis(Vector3.UP, _rng.randf_range(-0.3, 0.3)), Vector3(side * (hw + 0.6), 0.0, hd - 2.6)), 0.6, EXPOSED))
 	# Woodpile against the back wall.
 	for row in 3:
 		for i in 6 - row:
@@ -694,15 +699,19 @@ func _build_yard(yard_depth: float) -> void:
 			var p := Vector3(-1.2 + float(i) * 0.26 + float(row) * 0.13, 0.12 + float(row) * 0.22, hd + WALL_T * 0.5 + 0.45)
 			_mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), p + Vector3(0.0, 0.0, -0.35)), 0.11, 0.11, 0.7, 6, true, true)
 	_collider(Transform3D(Basis(), Vector3(-0.55, 0.35, hd + WALL_T * 0.5 + 0.45)), Vector3(1.7, 0.7, 0.75))
-	# Picket fence: side runs from the front corners towards the road, plus the
+	# Picket fence: side runs from the back corners towards the road, plus the
 	# front run when the yard is deep enough, with a gap at the path.
-	var front := -hd - WALL_T * 0.5 - _porch_depth
-	var fence_z := front - clampf(yard_depth, 0.0, 4.0)
+	var fence_z := fence_front_z(yard_depth)
 	for sx in [-1.0, 1.0]:
 		_fence(Vector3(sx * (hw + 1.2), 0.0, hd - 1.0), Vector3(sx * (hw + 1.2), 0.0, fence_z))
 	if yard_depth > 1.5:
 		_fence(Vector3(-hw - 1.2, 0.0, fence_z), Vector3(_door_x - 0.8, 0.0, fence_z))
 		_fence(Vector3(_door_x + 0.8, 0.0, fence_z), Vector3(hw + 1.2, 0.0, fence_z))
+
+
+## Local z of the front fence line for the given free yard depth.
+func fence_front_z(yard_depth: float) -> float:
+	return -depth * 0.5 - WALL_T * 0.5 - _porch_depth - clampf(yard_depth, 0.0, 4.0)
 
 
 func _fence(a: Vector3, b: Vector3) -> void:
@@ -712,10 +721,14 @@ func _fence(a: Vector3, b: Vector3) -> void:
 	var dir := (b - a) / length
 	var basis := Basis(dir, Vector3.UP, dir.cross(Vector3.UP))
 	var broken := Vector2(_rng.randf_range(0.2, 0.8) * length, _rng.randf_range(0.8, 2.0)) if _rng.randf() < 0.6 else Vector2(-10.0, 0.0)
+	var whole: Array[Vector2] = [Vector2(0.0, length)]
+	var runs := _subtract(whole, broken.x, broken.x + broken.y)
 	for rail_y in [0.3, 0.8]:
-		_part(MAT_WOOD, EXPOSED)
-		for seg in _subtract([Vector2(0.0, length)] as Array[Vector2], broken.x, broken.x + broken.y):
+		for seg in runs:
+			_part(MAT_WOOD, EXPOSED)
 			_mb.add_box(Transform3D(basis, a + dir * ((seg.x + seg.y) * 0.5) + Vector3(0.0, rail_y, 0.0)), Vector3(seg.y - seg.x, 0.07, 0.03))
+	# Pickets: box X stands up, Y runs along the fence, Z is the thickness.
+	var upright := basis * Basis(Vector3.BACK, PI * 0.5)
 	var u := 0.05
 	while u < length:
 		var missing := u > broken.x and u < broken.x + broken.y
@@ -723,15 +736,15 @@ func _fence(a: Vector3, b: Vector3) -> void:
 			_part(MAT_PAINT if _rng.randf() < 0.6 else MAT_WOOD, EXPOSED, Color(0.55, 0.55, 0.5))
 			var h := _rng.randf_range(0.95, 1.1)
 			var lean := Basis(dir, _rng.randf_range(-0.08, 0.08))
-			_mb.add_box(Transform3D(lean * Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.0), a + dir * u + Vector3(0.0, h * 0.5, 0.025)), Vector3(h, 0.08, 0.02))
+			_mb.add_box(Transform3D(lean * upright, a + dir * u + Vector3(0.0, h * 0.5, 0.0) + basis.z * 0.03), Vector3(h, 0.08, 0.02))
 		u += 0.14
 	var post_u := 0.0
 	while post_u <= length:
 		_part(MAT_WOOD, EXPOSED)
 		var lean := Basis(dir, _rng.randf_range(-0.1, 0.1)) if _rng.randf() < 0.3 else Basis()
-		_mb.add_box(Transform3D(lean * Basis(Vector3.BACK, PI * 0.5), a + dir * post_u + Vector3(0.0, 0.6, 0.0)), Vector3(1.3, 0.09, 0.09))
+		_mb.add_box(Transform3D(lean * upright, a + dir * post_u + Vector3(0.0, 0.6, 0.0)), Vector3(1.3, 0.09, 0.09))
 		post_u += 2.2
-	for seg in _subtract([Vector2(0.0, length)] as Array[Vector2], broken.x, broken.x + broken.y):
+	for seg in runs:
 		_collider(Transform3D(basis, a + dir * ((seg.x + seg.y) * 0.5) + Vector3(0.0, 0.55, 0.0)), Vector3(seg.y - seg.x, 1.1, 0.12))
 
 
@@ -760,10 +773,11 @@ func _build_interior_area(id: int) -> void:
 	root.add_child(area)
 
 
-func _add_light(light_name: String, local_pos: Vector3, outdoors: bool) -> void:
+func _add_light(light_name: String, local_pos: Vector3, outdoors: bool, cord: float) -> void:
 	var light := FlickerLight.new()
 	light.name = light_name
 	light.position = local_pos
+	light.cord_length = cord
 	light.lights_outdoors = outdoors
 	light.flicker_seed = _rng.randi()
 	light.light_range = 7.5 if outdoors else 6.0
