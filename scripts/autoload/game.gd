@@ -266,17 +266,20 @@ func _change_scene(path: String, next_state: int, show_loading: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_show_loading(show_loading)
 	await _fade_to(1.0, FADE_OUT_TIME)
+	# Leave the old state before unpausing so nothing in the outgoing scene
+	# (survival, mouse capture, the rescue clock) resumes behind the curtain.
+	state = next_state
 	if _paused:
 		_paused = false
 		get_tree().paused = false
 		Events.game_paused.emit(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Audio.set_muffled(false)
 	Audio.set_proximity_static(0.0)
 	Audio.set_threat_level(0.0)
 	# Let one frame render the curtain (and the LOADING text) before the
 	# possibly long, blocking load of the next scene.
 	await get_tree().process_frame
-	state = next_state
 	_awaiting_reveal = true
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
@@ -353,7 +356,7 @@ func _build_overlay() -> void:
 	_loading_label.text = "LOADING"
 	_loading_label.visible = false
 	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_loading_label.add_theme_font_override("font", UIStyle.ui_font(true))
+	_loading_label.add_theme_font_override("font", UIStyle.tracked(UIStyle.ui_font(true), 6))
 	_loading_label.add_theme_font_size_override("font_size", 20)
 	_loading_label.add_theme_color_override("font_color", UIStyle.BONE_DIM)
 	_loading_label.add_theme_constant_override("outline_size", 0)

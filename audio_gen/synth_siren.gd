@@ -218,8 +218,7 @@ static func static_loop() -> AudioStreamWAV:
 	var whistle := SynthDSP.sine_curve(SynthDSP.glide(wl, rate, 1850.0, 1620.0, 0.8), rate)
 	SynthDSP.multiply(whistle, SynthDSP.env_ad(wl, rate, 0.3, 0.45))
 	SynthDSP.mix(hiss, whistle, 0.025, SynthDSP.samples(2.2, rate), true)
-	SynthDSP.remove_dc(hiss)
-	SynthDSP.normalize(hiss, 0.7)
+	SynthDSP.finalize(hiss, 0.7)
 	return SynthDSP.to_stream(hiss, RATE, true)
 
 
@@ -342,7 +341,7 @@ static func _outdoor_space(buf: PackedFloat32Array, rate: float, size: float) ->
 		[0.27, 0.46, 0.71, 1.02, 1.44, 1.97],
 		[0.45 * size, 0.36 * size, 0.28 * size, 0.2 * size, 0.14 * size, 0.09 * size],
 		2600.0)
-	SynthDSP.reverb(buf, rate, 0.86 + 0.06 * size, 0.55, 0.3 + 0.15 * size, 0.85, 0.03)
+	SynthDSP.reverb(buf, rate, 0.86 + 0.06 * size, 0.55, 0.3 + 0.15 * size, 0.85, 0.03, 3)
 
 
 ## Garbled radio "voice" between `start` and `end` seconds: formant-filtered

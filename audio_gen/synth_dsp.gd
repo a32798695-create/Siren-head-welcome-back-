@@ -240,6 +240,49 @@ static func additive(freq: PackedFloat32Array, rate: float, amps: PackedFloat32A
 	return out
 
 
+## Sum of sine partials (`freqs` Hz with `amps`) sharing a slow frequency
+## wobble f * (1 + depth * sin(TAU * wobble_cycles * i / n)). When every
+## partial completes whole cycles over n samples (and wobble_cycles is a
+## whole number) the result is exactly periodic: a seamless loop.
+static func partials(n: int, rate: float, freqs: PackedFloat32Array, amps: PackedFloat32Array, depth: float = 0.0, wobble_cycles: float = 1.0) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var count: int = freqs.size()
+	var phases := PackedFloat64Array()
+	phases.resize(count)
+	var incs := PackedFloat64Array()
+	incs.resize(count)
+	for p in count:
+		incs[p] = TAU * freqs[p] / rate
+	var wob_k: float = TAU * wobble_cycles / n
+	for i in n:
+		var w: float = 1.0 + depth * sin(wob_k * i)
+		var acc: float = 0.0
+		for p in count:
+			var ph: float = phases[p] + incs[p] * w
+			phases[p] = ph
+			acc += amps[p] * sin(ph)
+		out[i] = acc
+	return out
+
+
+## Plays a buffer back `ratio` times faster (linear interpolation): ratio 2
+## is one octave up and half as long. Renders one note once and reuses it at
+## several pitches (bells, swells) instead of re-synthesising it.
+static func resample(buf: PackedFloat32Array, ratio: float) -> PackedFloat32Array:
+	var n_src: int = buf.size()
+	var n: int = maxi(0, int((n_src - 1) / maxf(ratio, 0.001)))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var pos: float = 0.0
+	for i in n:
+		var ip: int = int(pos)
+		var a: float = buf[ip]
+		out[i] = a + (buf[ip + 1] - a) * (pos - ip)
+		pos += ratio
+	return out
+
+
 ## Two-operator FM: the carrier follows `freq`, the modulator runs at
 ## `freq * ratio`, `index` is the per-sample modulation depth (radians).
 ## `feedback` adds modulator self-feedback for harsher, metallic spectra.
@@ -803,38 +846,57 @@ static func echo(buf: PackedFloat32Array, rate: float, time: float, feedback: fl
 		buf[i] = x * dry + lp * wet
 
 
-## Outdoor multi-tap echo: discrete reflections at `times` with `gains`.
-## Taps come from a low-passed copy (`damp_hz`); taps after the first half
-## come from a twice-filtered copy so far reflections sound duller.
+## Outdoor multi-tap echo: discrete reflections at `times` (ascending) with `gains`.
+## Taps come from a low-passed copy (`damp_hz`); taps in the second half of
+## the list read a twice-filtered copy so far reflections sound duller.
+## All taps are summed in one fused pass.
 static func multitap(buf: PackedFloat32Array, rate: float, times: PackedFloat32Array, gains: PackedFloat32Array, damp_hz: float) -> void:
+	var n: int = buf.size()
+	var count: int = mini(times.size(), gains.size())
 	var near := buf.duplicate()
 	lowpass(near, rate, damp_hz)
 	var far := near.duplicate()
 	lowpass(far, rate, damp_hz * 0.6)
 	highpass(far, rate, 120.0)
-	var half: int = times.size() / 2
-	for t in times.size():
-		mix(buf, near if t < half else far, gains[t], int(times[t] * rate))
+	var half: int = count / 2
+	var delays := PackedInt32Array()
+	delays.resize(count)
+	for t in count:
+		delays[t] = maxi(1, int(times[t] * rate))
+	for i in n:
+		var acc: float = buf[i]
+		for t in count:
+			var j: int = i - delays[t]
+			if j < 0:
+				break
+			acc += (near[j] if t < half else far[j]) * gains[t]
+		buf[i] = acc
 
 
 ## Compact mono Freeverb (8 damped combs + 4 allpasses) in one fused loop.
-## The network runs at half the sample rate (reverb tails are dark, so
-## nothing audible is lost) and is interpolated back up, halving the cost.
+## The network runs at 1/`decimation` of the sample rate (reverb tails are
+## dark, so nothing audible is lost: 2 keeps ~5 kHz of air at 22 kHz, 3 suits
+## distant, heavily damped spaces) and is interpolated back up.
 ## `room` 0..1 sets the decay, `damp` 0..1 the high-frequency damping,
 ## `predelay` is in seconds. Pad the buffer first if the tail must ring out.
-static func reverb(buf: PackedFloat32Array, rate: float, room: float = 0.8, damp: float = 0.4, wet: float = 0.3, dry: float = 1.0, predelay: float = 0.0) -> void:
+static func reverb(buf: PackedFloat32Array, rate: float, room: float = 0.8, damp: float = 0.4, wet: float = 0.3, dry: float = 1.0, predelay: float = 0.0, decimation: int = 2) -> void:
 	var n: int = buf.size()
-	if n < 4:
+	var dec: int = clampi(decimation, 1, 4)
+	if n < dec * 2:
 		return
-	var half_n: int = (n + 1) >> 1
+	var low_n: int = (n + dec - 1) / dec
 	var src := PackedFloat32Array()
-	src.resize(half_n)
-	for j in half_n:
-		var k2: int = j + j
-		src[j] = (buf[k2] + buf[mini(k2 + 1, n - 1)]) * 0.0075
+	src.resize(low_n)
+	var in_gain: float = 0.015 / dec
+	for j in low_n:
+		var base: int = j * dec
+		var acc_in: float = 0.0
+		for k in dec:
+			acc_in += buf[mini(base + k, n - 1)]
+		src[j] = acc_in * in_gain
 	var w := PackedFloat32Array()
-	w.resize(half_n + 1)
-	var scale_t: float = rate * 0.5 / 44100.0
+	w.resize(low_n + 1)
+	var scale_t: float = rate / dec / 44100.0
 	var l0: int = maxi(8, int(_COMB_TUNING[0] * scale_t))
 	var l1: int = maxi(8, int(_COMB_TUNING[1] * scale_t))
 	var l2: int = maxi(8, int(_COMB_TUNING[2] * scale_t))
@@ -882,41 +944,41 @@ static func reverb(buf: PackedFloat32Array, rate: float, room: float = 0.8, damp
 	var fb: float = 0.7 + 0.28 * clampf(room, 0.0, 1.0)
 	var dmp: float = 0.4 * clampf(damp, 0.0, 1.0)
 	var dm1: float = 1.0 - dmp
-	var pre: int = maxi(0, int(predelay * rate * 0.5))
-	for j in half_n:
+	var pre: int = maxi(0, int(predelay * rate / dec))
+	for j in low_n:
 		var x: float = 0.0
 		if j >= pre:
 			x = src[j - pre]
 		var o: float = c0[i0]
-		f0 = o * dm1 + f0 * dmp
+		f0 += (o - f0) * dm1
 		c0[i0] = x + f0 * fb
 		var acc: float = o
 		o = c1[i1]
-		f1 = o * dm1 + f1 * dmp
+		f1 += (o - f1) * dm1
 		c1[i1] = x + f1 * fb
 		acc += o
 		o = c2[i2]
-		f2 = o * dm1 + f2 * dmp
+		f2 += (o - f2) * dm1
 		c2[i2] = x + f2 * fb
 		acc += o
 		o = c3[i3]
-		f3 = o * dm1 + f3 * dmp
+		f3 += (o - f3) * dm1
 		c3[i3] = x + f3 * fb
 		acc += o
 		o = c4[i4]
-		f4 = o * dm1 + f4 * dmp
+		f4 += (o - f4) * dm1
 		c4[i4] = x + f4 * fb
 		acc += o
 		o = c5[i5]
-		f5 = o * dm1 + f5 * dmp
+		f5 += (o - f5) * dm1
 		c5[i5] = x + f5 * fb
 		acc += o
 		o = c6[i6]
-		f6 = o * dm1 + f6 * dmp
+		f6 += (o - f6) * dm1
 		c6[i6] = x + f6 * fb
 		acc += o
 		o = c7[i7]
-		f7 = o * dm1 + f7 * dmp
+		f7 += (o - f7) * dm1
 		c7[i7] = x + f7 * fb
 		acc += o
 		i0 += 1
@@ -969,15 +1031,19 @@ static func reverb(buf: PackedFloat32Array, rate: float, room: float = 0.8, damp
 		if j3 == m3:
 			j3 = 0
 		w[j] = acc
-	w[half_n] = w[half_n - 1]
+	w[low_n] = w[low_n - 1]
 	# Interpolate the wet signal back to full rate and mix.
 	var wet_g: float = wet * 3.0
-	var wet_h: float = wet * 1.5
-	for j in half_n:
-		var k2: int = j + j
-		buf[k2] = buf[k2] * dry + w[j] * wet_g
-		if k2 + 1 < n:
-			buf[k2 + 1] = buf[k2 + 1] * dry + (w[j] + w[j + 1]) * wet_h
+	var inv_dec: float = 1.0 / dec
+	for j in low_n:
+		var base: int = j * dec
+		var w0: float = w[j]
+		var step: float = (w[j + 1] - w0) * inv_dec
+		for k in dec:
+			var idx: int = base + k
+			if idx >= n:
+				break
+			buf[idx] = buf[idx] * dry + (w0 + step * k) * wet_g
 
 
 ## Chorus/detune: `voices` copies read through slowly modulated delays
@@ -1055,6 +1121,32 @@ static func normalize(buf: PackedFloat32Array, target: float = 0.9) -> void:
 	var p: float = peak(buf)
 	if p > 1e-9:
 		scale(buf, target / p)
+
+
+## Final level pass in two sweeps: optional DC (mean) removal plus
+## normalisation of the peak to `target`. Cheaper than remove_dc() followed
+## by normalize(); the DC removal keeps loops periodic.
+static func finalize(buf: PackedFloat32Array, target: float, dc: bool = true) -> void:
+	var n: int = buf.size()
+	if n == 0:
+		return
+	var acc: float = 0.0
+	var lo: float = 0.0
+	var hi: float = 0.0
+	for i in n:
+		var v: float = buf[i]
+		acc += v
+		if v > hi:
+			hi = v
+		elif v < lo:
+			lo = v
+	var mean: float = acc / n if dc else 0.0
+	var p: float = maxf(hi - mean, mean - lo)
+	if p < 1e-9:
+		return
+	var g: float = target / p
+	for i in n:
+		buf[i] = (buf[i] - mean) * g
 
 
 ## Removes the DC offset (mean). Keeps loops periodic, unlike a high-pass.

@@ -36,8 +36,16 @@ extends Control
 			_material.set_shader_parameter("erosion", value)
 ## Different seeds give different damage patterns to titles on one screen.
 @export var seed_value: float = 0.0
-@export var color_top: Color = Color(0.82, 0.19, 0.09)
-@export var color_bottom: Color = Color(0.42, 0.05, 0.03)
+@export var color_top: Color = Color(0.82, 0.19, 0.09):
+	set(value):
+		color_top = value
+		if _material:
+			_material.set_shader_parameter("color_top", value)
+@export var color_bottom: Color = Color(0.42, 0.05, 0.03):
+	set(value):
+		color_bottom = value
+		if _material:
+			_material.set_shader_parameter("color_bottom", value)
 
 var _font: Font
 var _material: ShaderMaterial

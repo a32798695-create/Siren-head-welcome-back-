@@ -27,6 +27,11 @@ var row_v := PackedFloat32Array()
 var u_length := 1.0
 ## Starting texture u coordinate.
 var u_offset := 0.0
+## Optional region id of every quad ((rows - 1) × cols, row-major; empty = all
+## region 0). [method emit] only emits the quads of one region, so one grid
+## can be split into several surfaces (hull and glass) or get holes (a region
+## that is never emitted).
+var regions := PackedByteArray()
 
 
 func _init(row_count: int, col_count: int, is_closed: bool = true) -> void:
@@ -61,6 +66,15 @@ func set_skin(r: int, c: int, ids: Vector4i, w: Vector4) -> void:
 	bone_weights[k + 1] = w.y
 	bone_weights[k + 2] = w.z
 	bone_weights[k + 3] = w.w
+
+
+## Assigns the quad between rows [param r], [param r] + 1 and columns
+## [param c], [param c] + 1 to [param region].
+func set_region(r: int, c: int, region: int) -> void:
+	if regions.is_empty():
+		regions.resize((rows - 1) * cols)
+		regions.fill(0)
+	regions[r * cols + c] = region
 
 
 ## Binds the whole grid rigidly to [param bone].
@@ -127,8 +141,9 @@ func bake_concavity(strength: float, reference: float) -> void:
 
 
 ## Appends the grid to [param surface] as triangles. When [param flip] is true
-## the faces point the other way (for inner shells).
-func emit(surface: ModelSurface, flip: bool = false) -> void:
+## the faces point the other way (for inner shells). Only quads of
+## [param region] are emitted (see [member regions]).
+func emit(surface: ModelSurface, flip: bool = false, region: int = 0) -> void:
 	var normals := PackedVector3Array()
 	var tangents := PackedVector3Array()
 	normals.resize(rows * cols)
@@ -174,8 +189,13 @@ func emit(surface: ModelSurface, flip: bool = false) -> void:
 			else:
 				surface.add_vertex(positions[i], normals[i], uv, colors[i], tangents[i])
 	var quad_cols := cols if closed else cols - 1
+	var use_regions := not regions.is_empty()
 	for r in rows - 1:
 		for c in quad_cols:
+			if use_regions and regions[r * cols + c] != region:
+				continue
+			if not use_regions and region != 0:
+				continue
 			var a := base + r * out_cols + c
 			var b := a + 1
 			var d := a + out_cols
