@@ -501,6 +501,13 @@ unseen) and never hunts for the first 45 s.
 
 Fog density must hide the tree draw distance on every preset.
 
+As built (M2): the depth fog is identical on every preset (eye level ≈ 19 %
+at 30 m, 43 % at 50 m, 84 % at 87 m; a lighter aerial profile is blended in
+for cameras 6–22 m above the terrain), `tree_draw_distance` is the far-LOD
+distance and a ~70-triangle horizon LOD continues the forest to where the fog
+is opaque. `fxaa` is ignored on `gl_compatibility` (Godot warns that it is
+unsupported there), so Medium has no anti-aliasing.
+
 ## 11. Performance budget (mid-range Android, Medium preset)
 
 * ≤ 250 draw calls and ≤ 400 k visible triangles in typical gameplay views.

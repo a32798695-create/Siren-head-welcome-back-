@@ -53,7 +53,7 @@ from the pause menu):
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | 3D render scale | 60 % | 75 % | 90 % | 100 % |
-| Anti-aliasing | off | FXAA | MSAA 2× | MSAA 4× |
+| Anti-aliasing (MSAA) | off | off | 2× | 4× |
 | Moon shadows | off | off | on | on |
 | Shadow map / atlas size | 1024 | 1024 | 2048 | 4096 |
 | Flashlight shadows | off | on | on | on |
@@ -71,8 +71,10 @@ Everything is saved to `user://settings.cfg`.
 
 1. Install **Godot 4.7** (standard build, not .NET).
 2. Open the folder in the Godot project manager (Import → `project.godot`).
-3. Press **F5**. The first launch synthesises all sounds (a few seconds,
-   with a progress bar on the boot screen).
+3. Press **F5**. The first launch synthesises all 40 sounds and the music
+   on background threads (about 3 seconds on a desktop, longer on a phone,
+   with a progress bar on the boot screen) and caches them in
+   `user://audio_cache/`, so later launches start almost instantly.
 
 The project uses the **Compatibility** renderer (OpenGL ES 3 / OpenGL 3.3)
 everywhere so that it runs on mid-range phones, and Jolt Physics.
