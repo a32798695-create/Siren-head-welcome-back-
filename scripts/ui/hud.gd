@@ -156,7 +156,7 @@ func _on_gameplay_started() -> void:
 	_warned_starving = false
 	_warned_last_minute = false
 	show_message("Survive 8 minutes until rescue")
-	show_message("You are starving — find food in the houses")
+	show_message("You are hungry — find food in the abandoned houses")
 
 
 func _on_survival_tick(_elapsed: float, remaining: float) -> void:
