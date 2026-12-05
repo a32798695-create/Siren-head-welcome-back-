@@ -119,8 +119,11 @@ func _build() -> void:
 
 	_message = Label.new()
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_message.anchor_left = 0.0
-	_message.anchor_right = 1.0
+	# Middle half of the screen only, wrapping long lines: the touch buttons
+	# (EAT, LIGHT) and the joystick sit at this height on either side.
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message.anchor_left = 0.25
+	_message.anchor_right = 0.75
 	_message.anchor_top = 0.7
 	_message.anchor_bottom = 0.7
 	_message.add_theme_font_override("font", UIStyle.tracked(UIStyle.ui_font(true), 2))
