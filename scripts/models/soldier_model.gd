@@ -174,17 +174,17 @@ func _push_key() -> _Key:
 
 func _build_keys() -> void:
 	_seated = SoldierModel._key(Vector3(0.0, 0.58, 0.2), Vector3(8, 0, 0), Vector3(-6, 0, 0), Vector3(-6, 0, 0),
-		Vector3(3, 0, 0), Vector3(-4, 0, 0), Vector3(0.17, 0.62, -0.1), Vector3(0.095, 0.27), 0.0, 28.0)
+		Vector3(3, 0, 0), Vector3(-4, 0, 0), Vector3(0.17, 0.62, -0.1), Vector2(0.095, 0.27), 0.0, 28.0)
 	_stand = SoldierModel._key(Vector3(0.0, 0.86, -0.08), Vector3(-18, 0, 0), Vector3(-10, 0, 0), Vector3(-6, 0, 0),
-		Vector3(10, 0, 0), Vector3(16, 0, 0), Vector3(0.2, 1.08, -0.42), Vector3(0.095, 0.27), 0.75, 14.0)
+		Vector3(10, 0, 0), Vector3(16, 0, 0), Vector3(0.2, 1.08, -0.42), Vector2(0.095, 0.27), 0.75, 14.0)
 	_contact = SoldierModel._key(Vector3(0.0, 0.8, -0.36), Vector3(-22, 0, 0), Vector3(-12, 0, 0), Vector3(-10, 0, 0),
-		Vector3(12, 0, 0), Vector3(18, 0, 0), Vector3(0.18, 1.08, -1.06), Vector3(0.095, 0.27), 1.0, 4.0)
+		Vector3(12, 0, 0), Vector3(18, 0, 0), Vector3(0.18, 1.08, -1.06), Vector2(0.095, 0.27), 1.0, 4.0)
 	_contact.foot_r = Vector3(0.17, 0.095, -0.72)
 	_follow = SoldierModel._key(Vector3(0.0, 0.79, -0.44), Vector3(-24, 0, 0), Vector3(-12, 0, 0), Vector3(-10, 0, 0),
-		Vector3(12, 0, 0), Vector3(20, 0, 0), Vector3(0.17, 1.06, -1.24), Vector3(0.095, 0.27), 1.0, 2.0)
+		Vector3(12, 0, 0), Vector3(20, 0, 0), Vector3(0.17, 1.06, -1.24), Vector2(0.095, 0.27), 1.0, 2.0)
 	_follow.foot_r = _contact.foot_r
 	_recover = SoldierModel._key(Vector3(0.0, 0.84, -0.36), Vector3(-14, 0, 0), Vector3(-8, 0, 0), Vector3(-6, 0, 0),
-		Vector3(8, 0, 0), Vector3(12, 0, 0), Vector3(0.24, 0.94, -0.66), Vector3(0.095, 0.27), 0.3, 20.0)
+		Vector3(8, 0, 0), Vector3(12, 0, 0), Vector3(0.24, 0.94, -0.66), Vector2(0.095, 0.27), 0.3, 20.0)
 	_recover.foot_r = _contact.foot_r
 
 

@@ -314,7 +314,11 @@ nav/strobe lights, optional searchlight. Adds itself to group `"helicopter"`.
 ```gdscript
 func set_rotor_speed(revs_per_second: float) -> void   # visual rotor speed (default 5.0)
 func set_cabin_light(intensity: float) -> void         # red tactical light 0..1 (flickers subtly by itself)
-func set_searchlight(on: bool) -> void
+func set_searchlight(on: bool) -> void           # light + lens glow + visible fog beam
+func aim_searchlight(world_target: Vector3) -> void   # call every frame while aiming (intro sweep, rescue)
+func release_searchlight() -> void               # back to the default fixed aim (down and ahead)
+func get_searchlight_origin() -> Vector3         # global position of the lens
+func set_searchlight_shadows(on: bool) -> void   # shadowless by default
 func get_seat_marker() -> Marker3D      # passenger eye position, looking out the open door (+X side)
 func get_door_marker() -> Marker3D      # centre of the door opening, -Z of marker points outward (+X of heli)
 func get_soldier_marker() -> Marker3D   # where the soldier sits (behind the passenger), facing the passenger/door
@@ -457,14 +461,20 @@ Runs in the game scene, in the real world, above the spawn point.
   the player's eye transform → `Game.begin_gameplay()`.
 * "Tap to skip" after 1.5 s (always skipped on Retry).
 
-### 9.5 Siren Head intro reveal (contract between M3 and M4)
-On `Events.intro_started`, the AI places Siren Head at
-`spawn.origin + spawn_right * 50 + spawn_forward * 40` (ground-snapped;
-`spawn_right = spawn.basis.x`, `spawn_forward = -spawn.basis.z`), idle,
+### 9.5 Siren Head intro reveal (contract between M3, M4 and M1)
+On `Events.intro_started`, the AI places Siren Head near
+`spawn.origin + spawn_right * 32 + spawn_forward * 6` (ground-snapped;
+`spawn_right = spawn.basis.x`, `spawn_forward = -spawn.basis.z`), nudged up to
+10 m to the clearest spot (fewest trees within 7 m, not inside a house), idle,
 looking up at the node in group `"helicopter"`. The cutscene camera looks
-down-right out of the door around 1–3 s so the silhouette is glimpsed in the
-fog. After `gameplay_started` Siren Head walks away and keeps > 90 m distance
-for the first 45 s.
+down-right out of the door around 1–3 s, aiming at the **actual** Siren Head
+node (`get_chest_position()`), with a slight focus zoom, while the
+helicopter's searchlight (`aim_searchlight`) sweeps across the forest onto
+him, so the silhouette is caught in the beam ~60 m away in the fog. (Measured
+in integration: at the original 90+ m point the figure was invisible.)
+After `gameplay_started` Siren Head walks away from ~33 m (the player may
+glimpse it striding off), then keeps > 90 m distance (teleporting only when
+unseen) and never hunts for the first 45 s.
 
 ## 10. Graphics presets (M2 `Settings.get_graphics_config()` keys)
 

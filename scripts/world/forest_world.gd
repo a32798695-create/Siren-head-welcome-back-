@@ -11,6 +11,11 @@ extends Node3D
 ## moon, depth + height fog and animated ground-fog sheets. Graphics presets
 ## are applied live on Events.graphics_settings_changed.
 ##
+## The intro reveal (docs §9.5) is staged here too: a small glade at
+## spawn + right * 50 + forward * 40 with a lane thinned through the trees
+## towards the passing helicopter, and the moon hung just right of that line
+## of sight so the figure stands in front of the brightest mist.
+##
 ## is_generated is true when _ready() returns; generation_finished is emitted
 ## deferred (end of the same frame) so parents can still connect to it from
 ## their own _ready().
@@ -24,8 +29,21 @@ const LIGHTED_HOUSES := 6
 const CLEARING_RADIUS := 16.0
 const PATROL_COUNT := 24
 const EDGE_BAND := 234.0
-const MOON_AZIMUTH := 38.0
-const MOON_ELEVATION := 31.0
+const MOON_ELEVATION := 24.0
+## Intro reveal point relative to the spawn (docs §9.5) and the helicopter's
+## mean position behind the spawn while the figure is glimpsed.
+const REVEAL_RIGHT := 50.0
+const REVEAL_FORWARD := 40.0
+const REVEAL_VIEW_BACK := 30.0
+const REVEAL_GLADE_RADIUS := 9.0
+const REVEAL_LANE_LENGTH := 46.0
+const REVEAL_LANE_HALF_WIDTH := 4.0
+## Degrees right of the helicopter-to-reveal direction where the moon hangs.
+const MOON_REVEAL_OFFSET := 8.0
+## Camera heights above the terrain (m) over which the fog blends from the
+## eye-level to the aerial profile (WorldAtmosphere.set_aerial_blend).
+const AERIAL_FOG_LOW := 6.0
+const AERIAL_FOG_HIGH := 22.0
 
 var is_generated := false
 ## Wall-clock time of the last generation (ms), for diagnostics.
@@ -48,6 +66,7 @@ var _lights: Array[FlickerLight] = []
 var _spawn := Transform3D.IDENTITY
 var _patrol := PackedVector3Array()
 var _road_line := PackedVector3Array()
+var _aerial_blend := 0.0
 
 
 func _ready() -> void:
@@ -145,6 +164,7 @@ func _generate() -> void:
 
 	var plans := _plan_houses(rng)
 	var spawn_house := _choose_spawn(plans, rng)
+	_mark_reveal()
 	_hf.finalize()
 	_build_houses(plans, spawn_house, rng)
 
@@ -175,7 +195,8 @@ func _generate() -> void:
 	_atmosphere = WorldAtmosphere.new()
 	_atmosphere.name = "Atmosphere"
 	add_child(_atmosphere)
-	_atmosphere.setup(MOON_AZIMUTH, MOON_ELEVATION)
+	_atmosphere.setup(_moon_azimuth(), MOON_ELEVATION)
+	_forest.horizon_distance = _atmosphere.get_opaque_distance()
 
 	_fog_layers = WorldFogLayers.new()
 	_fog_layers.name = "GroundFog"
@@ -352,8 +373,8 @@ func _choose_spawn(plans: Array[Dictionary], rng: RandomNumberGenerator) -> int:
 				if dist < 55.0 or dist > 90.0:
 					continue
 				var forward := to_house / dist
-				# The cutscene reveals Siren Head at right*50 + forward*40.
-				var reveal := p + forward.cross(Vector3.UP) * 50.0 + forward * 40.0
+				# The intro reveals Siren Head there: keep it inside the bounds.
+				var reveal := p + forward.cross(Vector3.UP) * REVEAL_RIGHT + forward * REVEAL_FORWARD
 				if absf(reveal.x) > PLAY_HALF - 15.0 or absf(reveal.z) > PLAY_HALF - 15.0:
 					continue
 				if not _clearing_is_free(p):
@@ -392,6 +413,26 @@ func _choose_spawn(plans: Array[Dictionary], rng: RandomNumberGenerator) -> int:
 		var q := best_pos + best_forward * (CLEARING_RADIUS + float(k) * 2.2)
 		_hf.disturb_circle(Vector2(q.x, q.z), 1.8, 0.35)
 	return best_house
+
+
+## Glade around the intro reveal point plus a lane without trees from it
+## towards the helicopter, whose line of sight runs below the canopy tops.
+func _mark_reveal() -> void:
+	var forward := -_spawn.basis.z
+	var reveal := _spawn.origin + _spawn.basis.x * REVEAL_RIGHT + forward * REVEAL_FORWARD
+	var viewer := _spawn.origin - forward * REVEAL_VIEW_BACK
+	var r := Vector2(reveal.x, reveal.z)
+	var toward := (Vector2(viewer.x, viewer.z) - r).normalized()
+	_mask.mark_circle(r, REVEAL_GLADE_RADIUS, WorldPlacementMask.CLEARING)
+	_mask.mark_segment(r, r + toward * REVEAL_LANE_LENGTH, REVEAL_LANE_HALF_WIDTH, WorldPlacementMask.CLEARING)
+
+
+## Compass azimuth (degrees from -Z towards +X) of the moon: a little right
+## of the line from the helicopter to the reveal point.
+func _moon_azimuth() -> float:
+	var forward := -_spawn.basis.z
+	var to_reveal := _spawn.basis.x * REVEAL_RIGHT + forward * (REVEAL_FORWARD + REVEAL_VIEW_BACK)
+	return rad_to_deg(atan2(to_reveal.x, -to_reveal.z)) + MOON_REVEAL_OFFSET
 
 
 func _clearing_is_free(p: Vector3) -> bool:
@@ -462,6 +503,21 @@ func _build_patrol_points(rng: RandomNumberGenerator) -> void:
 
 func _on_graphics_settings_changed(config: Dictionary) -> void:
 	_apply_graphics(config)
+
+
+## Blends the fog towards the aerial profile while the active camera is high
+## above the terrain (the intro helicopter and the fall from it).
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var p := camera.global_position
+	var blend := smoothstep(AERIAL_FOG_LOW, AERIAL_FOG_HIGH, p.y - _hf.get_height(p.x, p.z))
+	if blend == _aerial_blend or (absf(blend - _aerial_blend) < 0.004 and blend > 0.0 and blend < 1.0):
+		return
+	_aerial_blend = blend
+	_atmosphere.set_aerial_blend(blend)
+	_forest.set_horizon_distance(_atmosphere.get_opaque_distance())
 
 
 func _apply_graphics(config: Dictionary) -> void:

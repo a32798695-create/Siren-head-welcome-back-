@@ -7,7 +7,11 @@ extends Node3D
 ## noise (thickets and thinner stands); a denser band closes the map edges.
 ## Each CELL_SIZE cell holds one near and one far MultiMeshInstance3D per tree
 ## variant; visibility ranges (measured to the cell centre) switch between
-## them and cut everything beyond the preset's tree draw distance.
+## them at the preset's near distance and tree draw distance. Beyond the draw
+## distance one horizon MultiMesh per cell (a very light shared silhouette)
+## carries the forest on to `horizon_distance`, where the fog is opaque, so
+## the end of the trees is never visible (also from the intro helicopter).
+## Near-range shadows come from shadow-only copies of the far cells.
 
 const CELL_SIZE := 512.0 / 12.0
 const BUCKET_SIZE := 16.0
@@ -18,6 +22,9 @@ const NEAR_DISTANCE: PackedFloat32Array = [28.0, 38.0, 50.0, 64.0]
 ## Tree base positions (x, ground y, z) and trunk radii, index-aligned.
 var tree_positions := PackedVector3Array()
 var tree_radii := PackedFloat32Array()
+## Distance (m) up to which the horizon LOD continues past the preset's tree
+## draw distance; ForestWorld sets it to the fog's opaque distance. 0 = none.
+var horizon_distance := 0.0
 
 var _transforms: Array[Transform3D] = []
 var _variants := PackedInt32Array()
@@ -28,7 +35,9 @@ var _buckets: Array[PackedInt32Array] = []
 var _near_instances: Array[MultiMeshInstance3D] = []
 var _far_instances: Array[MultiMeshInstance3D] = []
 var _shadow_instances: Array[MultiMeshInstance3D] = []
+var _horizon_instances: Array[MultiMeshInstance3D] = []
 var _cast_shadows := true
+var _far_end := 0.0
 
 
 ## Scatters trees over `region`. `blocked` flags in `mask` and the road
@@ -86,6 +95,16 @@ func build_visuals(cast_shadows := true) -> void:
 				proxy.visibility_range_end_margin = 3.0
 				add_child(proxy)
 				_shadow_instances.append(proxy)
+		# Horizon LOD: every living tree of the cell in one MultiMesh (snags are
+		# too thin to matter at that range).
+		var living := PackedInt32Array()
+		for v in WorldTreeMeshes.VARIANT_COUNT:
+			if v != WorldTreeMeshes.Variant.SNAG:
+				living.append_array(PackedInt32Array(cells[key][v]))
+		if not living.is_empty():
+			var horizon := _make_cell(living, WorldTreeMeshes.horizon_mesh(), WorldMaterials.tree_far(), "Horizon_%d_%d" % [key.x, key.y])
+			horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_horizon_instances.append(horizon)
 
 
 ## Adds trunk colliders (physics layer 1) for trees inside `bounds`.
@@ -130,6 +149,22 @@ func apply_graphics(config: Dictionary) -> void:
 	for mmi in _far_instances:
 		mmi.visibility_range_begin = near_end
 		mmi.visibility_range_end = far_end
+	_far_end = far_end
+	_apply_horizon()
+
+
+## Moves the end of the horizon LOD (cheap: called while the fog changes).
+func set_horizon_distance(distance: float) -> void:
+	horizon_distance = distance
+	_apply_horizon()
+
+
+func _apply_horizon() -> void:
+	var horizon_end := horizon_distance + CELL_SIZE * 0.7072
+	for mmi in _horizon_instances:
+		mmi.visible = horizon_distance > 0.0 and horizon_end > _far_end
+		mmi.visibility_range_begin = _far_end
+		mmi.visibility_range_end = horizon_end
 
 
 ## Trees whose base lies within `radius` (horizontal) of `center`:

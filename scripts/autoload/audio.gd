@@ -4,7 +4,7 @@ extends Node
 ## Synthesises the whole sound catalog at startup, one WorkerThreadPool task
 ## per sound, and caches every result as an AudioStreamWAV resource in
 ## user://audio_cache/v<SynthCatalog.VERSION>/ so later launches only load
-## them. Plays one-shots from reusable player pools, runs crossfading
+## them. Plays self-freeing one-shots (with voice stealing), runs crossfading
 ## music/ambience channels that survive scene changes, layers the hunt music
 ## by threat level, muffles the buses through their low-pass effects and
 ## renders Siren Head's proximity static live. Bus volumes belong to Settings
@@ -17,8 +17,9 @@ signal generation_progress(fraction: float)
 signal generation_finished
 
 const CACHE_ROOT := "user://audio_cache"
-const POOL_2D_SIZE := 16
-const POOL_3D_SIZE := 24
+## Simultaneous one-shots; the oldest is cut when a new one exceeds the cap.
+const MAX_ONE_SHOTS_2D := 16
+const MAX_ONE_SHOTS_3D := 24
 ## Minimum seconds between two "spotted" stingers.
 const STINGER_COOLDOWN := 25.0
 const MUFFLE_BUSES: Array[StringName] = [&"Music", &"SFX", &"Ambience"]
@@ -42,10 +43,10 @@ var _ready_flag: bool = false
 var _generation_started_usec: int = 0
 var _generation_ms: float = 0.0
 
-var _free_2d: Array[AudioStreamPlayer] = []
-var _busy_2d: Array[AudioStreamPlayer] = []
-var _free_3d: Array[AudioStreamPlayer3D] = []
-var _busy_3d: Array[AudioStreamPlayer3D] = []
+var _one_shots_2d: Array[AudioStreamPlayer] = []
+var _one_shots_3d: Array[AudioStreamPlayer3D] = []
+var _holder_2d: Node
+var _holder_3d: Node
 var _sweep_timer: float = 0.0
 
 var _music: SynthChannel
@@ -79,7 +80,7 @@ func _ready() -> void:
 	_static.name = "ProximityStatic"
 	_static.bus = &"SFX"
 	add_child(_static)
-	_build_pools()
+	_build_holders()
 	_find_muffle_effects()
 	Events.threat_level_changed.connect(set_threat_level)
 	Events.game_paused.connect(_on_game_paused)
@@ -105,7 +106,7 @@ func _process(delta: float) -> void:
 	_sweep_timer -= delta
 	if _sweep_timer <= 0.0:
 		_sweep_timer = 0.5
-		_sweep_pools()
+		_sweep_one_shots()
 
 
 # --- Public API (docs/ARCHITECTURE.md §6.3) -----------------------------------------
@@ -130,15 +131,22 @@ func get_stream(id: StringName) -> AudioStream:
 	return _streams.get(id, null) as AudioStream
 
 
-## Plays a non-positional one-shot. The returned player comes from a pool and
-## is only valid while it plays; it returns to the pool when finished.
+## Plays a non-positional one-shot. The player frees itself when the sound
+## finishes (or soon after it is stopped), so check is_instance_valid()
+## before touching a stored reference later. UI-bus sounds keep playing while
+## the game is paused; others pause with it.
 func play_2d(id: StringName, volume_db: float = 0.0, pitch: float = 1.0, bus: StringName = &"SFX") -> AudioStreamPlayer:
-	var player := _take_2d()
+	if _one_shots_2d.size() >= MAX_ONE_SHOTS_2D:
+		_discard_one_shot(_one_shots_2d.pop_front())
+	var player := AudioStreamPlayer.new()
 	player.stream = get_stream(id)
 	player.bus = bus
 	player.volume_db = volume_db
 	player.pitch_scale = maxf(pitch, 0.05)
 	player.process_mode = Node.PROCESS_MODE_ALWAYS if bus == &"UI" else Node.PROCESS_MODE_PAUSABLE
+	player.finished.connect(_on_one_shot_finished.bind(player))
+	_holder_2d.add_child(player)
+	_one_shots_2d.append(player)
 	if player.stream != null:
 		player.play()
 	return player
@@ -147,14 +155,19 @@ func play_2d(id: StringName, volume_db: float = 0.0, pitch: float = 1.0, bus: St
 ## Plays a positional one-shot at `position`. Attenuation scales with
 ## `max_distance`: unit size max_distance / 11 (about -21 dB at the edge),
 ## stronger distance muffling for long-range sounds, and a soft fade near the
-## edge so nothing pops in or out. Pooled like play_2d().
+## edge so nothing pops in or out. Frees itself like play_2d().
 func play_3d(id: StringName, position: Vector3, volume_db: float = 0.0, pitch: float = 1.0, max_distance: float = 120.0, bus: StringName = &"SFX") -> AudioStreamPlayer3D:
-	var player := _take_3d()
+	if _one_shots_3d.size() >= MAX_ONE_SHOTS_3D:
+		_discard_one_shot(_one_shots_3d.pop_front())
+	var player := AudioStreamPlayer3D.new()
 	player.stream = get_stream(id)
 	_configure_3d(player, volume_db + _edge_fade_db(position, max_distance), max_distance, bus)
 	player.pitch_scale = maxf(pitch, 0.05)
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
+	player.finished.connect(_on_one_shot_finished.bind(player))
+	_holder_3d.add_child(player)
 	player.global_position = position
+	_one_shots_3d.append(player)
 	if player.stream != null:
 		player.play()
 	return player
@@ -221,15 +234,15 @@ func stop_ambience(fade_time: float = 2.0) -> void:
 
 
 ## Fades out music, ambience, the hunt layer, the proximity static and every
-## pooled one-shot.
+## playing one-shot (emitters belong to their parents and are left alone).
 func stop_all(fade_time: float = 0.5) -> void:
 	stop_music(fade_time)
 	stop_ambience(fade_time)
 	_threat_target = 0.0
 	_proximity = 0.0
-	for player: AudioStreamPlayer in _busy_2d:
+	for player: AudioStreamPlayer in _one_shots_2d:
 		_fade_out_player(player, fade_time)
-	for player: AudioStreamPlayer3D in _busy_3d:
+	for player: AudioStreamPlayer3D in _one_shots_3d:
 		_fade_out_player(player, fade_time)
 
 
@@ -393,76 +406,52 @@ func _make_channel(bus: StringName, channel_name: String) -> SynthChannel:
 	return channel
 
 
-func _build_pools() -> void:
-	var holder_2d := Node.new()
-	holder_2d.name = "OneShots2D"
-	add_child(holder_2d)
-	var holder_3d := Node.new()
-	holder_3d.name = "OneShots3D"
-	add_child(holder_3d)
-	for k in POOL_2D_SIZE:
-		var player := AudioStreamPlayer.new()
-		player.finished.connect(_release_2d.bind(player))
-		holder_2d.add_child(player)
-		_free_2d.append(player)
-	for k in POOL_3D_SIZE:
-		var player_3d := AudioStreamPlayer3D.new()
-		player_3d.finished.connect(_release_3d.bind(player_3d))
-		holder_3d.add_child(player_3d)
-		_free_3d.append(player_3d)
+func _build_holders() -> void:
+	_holder_2d = Node.new()
+	_holder_2d.name = "OneShots2D"
+	add_child(_holder_2d)
+	_holder_3d = Node.new()
+	_holder_3d.name = "OneShots3D"
+	add_child(_holder_3d)
 
 
-## The least recently used free 2D player (so a stale reference held by a
-## caller is unlikely to touch a new sound), stealing the oldest busy one
-## when the pool is exhausted.
-func _take_2d() -> AudioStreamPlayer:
-	var player: AudioStreamPlayer
-	if _free_2d.is_empty():
-		player = _busy_2d.pop_front()
-		player.stop()
-	else:
-		player = _free_2d.pop_front()
-	_kill_fade(player)
-	_busy_2d.append(player)
-	return player
+func _on_one_shot_finished(player: Node) -> void:
+	_forget_one_shot(player)
+	player.queue_free()
 
 
-func _take_3d() -> AudioStreamPlayer3D:
-	var player: AudioStreamPlayer3D
-	if _free_3d.is_empty():
-		player = _busy_3d.pop_front()
-		player.stop()
-	else:
-		player = _free_3d.pop_front()
-	_kill_fade(player)
-	_busy_3d.append(player)
-	return player
+## Cuts a one-shot short (voice stealing) and frees it.
+func _discard_one_shot(player: Node) -> void:
+	_forget_one_shot(player)
+	if is_instance_valid(player):
+		player.call(&"stop")
+		player.queue_free()
 
 
-func _release_2d(player: AudioStreamPlayer) -> void:
-	var index: int = _busy_2d.find(player)
-	if index >= 0:
-		_busy_2d.remove_at(index)
-		_free_2d.append(player)
+func _forget_one_shot(player: Node) -> void:
+	if player is AudioStreamPlayer3D:
+		var index_3d: int = _one_shots_3d.find(player as AudioStreamPlayer3D)
+		if index_3d >= 0:
+			_one_shots_3d.remove_at(index_3d)
+	elif player is AudioStreamPlayer:
+		var index_2d: int = _one_shots_2d.find(player as AudioStreamPlayer)
+		if index_2d >= 0:
+			_one_shots_2d.remove_at(index_2d)
 
 
-func _release_3d(player: AudioStreamPlayer3D) -> void:
-	var index: int = _busy_3d.find(player)
-	if index >= 0:
-		_busy_3d.remove_at(index)
-		_free_3d.append(player)
-
-
-## Returns players that were stopped externally (no `finished`) to the pools.
-func _sweep_pools() -> void:
-	for k in range(_busy_2d.size() - 1, -1, -1):
-		var player := _busy_2d[k]
+## Frees one-shots that were stopped from outside (no `finished` signal) or
+## never had a stream. Players paused with the game are kept.
+func _sweep_one_shots() -> void:
+	for k in range(_one_shots_2d.size() - 1, -1, -1):
+		var player := _one_shots_2d[k]
 		if not player.playing and not player.stream_paused:
-			_release_2d(player)
-	for k in range(_busy_3d.size() - 1, -1, -1):
-		var player_3d := _busy_3d[k]
+			_one_shots_2d.remove_at(k)
+			player.queue_free()
+	for k in range(_one_shots_3d.size() - 1, -1, -1):
+		var player_3d := _one_shots_3d[k]
 		if not player_3d.playing and not player_3d.stream_paused:
-			_release_3d(player_3d)
+			_one_shots_3d.remove_at(k)
+			player_3d.queue_free()
 
 
 func _configure_3d(player: AudioStreamPlayer3D, volume_db: float, max_distance: float, bus: StringName) -> void:
@@ -494,23 +483,14 @@ func _edge_fade_db(position: Vector3, max_distance: float) -> float:
 	return linear_to_db(maxf(fade, 0.001))
 
 
+## Fades a one-shot out, then stops it (the sweep frees it).
 func _fade_out_player(player: Node, fade_time: float) -> void:
 	if fade_time <= 0.01:
 		player.call(&"stop")
 		return
-	_kill_fade(player)
 	var tween := player.create_tween()
 	tween.tween_property(player, "volume_db", -60.0, fade_time)
 	tween.tween_callback(Callable(player, &"stop"))
-	player.set_meta(&"fade_tween", tween)
-
-
-func _kill_fade(player: Node) -> void:
-	if player.has_meta(&"fade_tween"):
-		var tween: Tween = player.get_meta(&"fade_tween")
-		if tween != null and tween.is_valid():
-			tween.kill()
-		player.remove_meta(&"fade_tween")
 
 
 # --- Mixing logic --------------------------------------------------------------------

@@ -4,8 +4,11 @@
 shader_type sky;
 
 uniform vec3 zenith_color : source_color = vec3(0.006, 0.009, 0.02);
-uniform vec3 horizon_color : source_color = vec3(0.045, 0.058, 0.08);
-uniform vec3 ground_color : source_color = vec3(0.012, 0.014, 0.018);
+// The horizon and everything below it have the fog colour
+// (WorldAtmosphere.FOG_COLOR), so the far plane and the end of the scenery
+// melt into the mist.
+uniform vec3 horizon_color : source_color = vec3(0.16, 0.19, 0.235);
+uniform vec3 ground_color : source_color = vec3(0.16, 0.19, 0.235);
 uniform vec3 moon_color : source_color = vec3(0.92, 0.95, 1.0);
 uniform vec3 halo_color : source_color = vec3(0.32, 0.4, 0.55);
 uniform vec3 cloud_color : source_color = vec3(0.05, 0.06, 0.08);

@@ -18,6 +18,8 @@ const _ROTOR_BLUR := preload("res://shaders/models/rotor_blur.gdshader")
 const _FABRIC := preload("res://shaders/models/fabric.gdshader")
 const _NET := preload("res://shaders/models/net.gdshader")
 const _FOOD := preload("res://shaders/models/food.gdshader")
+const _BEAM := preload("res://shaders/models/searchlight_beam.gdshader")
+const _FLARE := preload("res://shaders/models/light_flare.gdshader")
 
 ## Returns the shared material [param id] (see [method _create] for the list).
 static func get_material(id: StringName) -> Material:
@@ -74,6 +76,13 @@ static func _create(id: StringName) -> Material:
 			return _mat(_GLASS, {})
 		&"rotor_blur":
 			return _mat(_ROTOR_BLUR, {})
+		&"reflector":
+			return _mat(_METAL, {"paint_color": Color(0.78, 0.78, 0.76), "rust_amount": 0.0,
+				"scratch_amount": 0.0, "paint_roughness": 0.16, "paint_metallic": 1.0})
+		&"search_beam":
+			return _mat(_BEAM, {})
+		&"search_flare":
+			return _mat(_FLARE, {})
 		&"canvas_red":
 			return _mat(_FABRIC, {"base_color": Color(0.36, 0.06, 0.045), "dirt_amount": 0.4,
 				"weave_scale": 260.0})

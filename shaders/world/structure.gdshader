@@ -54,24 +54,38 @@ void fragment() {
 
 	if (v_material < 0.42) {
 		// Wood (raw, painted, or the base under rusty metal ids handled below).
-		vec2 g = vec2(uv.x * 0.45, uv.y * 7.0) + rnd * vec2(17.3, 5.1);
+		// Every board (one mesh part) has its own tone and grain offset. The
+		// grain runs along U with soft growth lines across it, plus the odd
+		// knot and a crack on some boards; contrast and relief stay low so
+		// planks read as planks under a flashlight at arm's length.
+		vec2 g = vec2(uv.x * 0.16, uv.y * 1.5) + rnd * vec2(17.3, 5.1);
 		float grain = texture(noise_detail, g).r;
-		float fine = texture(noise_detail, vec2(uv.x * 1.3, uv.y * 22.0) + rnd * 3.1).r;
-		float knots = smoothstep(0.84, 0.92, texture(noise_cells, uv * vec2(0.7, 2.4) + rnd * 7.0).r);
-		vec3 fresh = mix(wood_dark, wood_light, grain * 0.7 + fine * 0.3);
-		vec3 grey = mix(weathered_dark, weathered_light, grain * 0.6 + fine * 0.4);
+		float fine = texture(noise_detail, vec2(uv.x * 0.5, uv.y * 4.0) + rnd * 3.1).r;
+		float warp = texture(noise_detail, vec2(uv.x * 0.07, uv.y * 0.45) + rnd * 9.7).r;
+		float ring_phase = uv.y * 28.0 + warp * 5.0 + rnd * 11.0;
+		float ring_fade = 1.0 - smoothstep(0.25, 0.6, fwidth(ring_phase));
+		float rings = smoothstep(0.55, 1.0, sin(ring_phase * 6.2831) * 0.5 + 0.5) * ring_fade;
+		float knots = smoothstep(0.88, 0.94, texture(noise_cells, uv * vec2(0.55, 2.2) + rnd * 7.0).r);
+		float tone = grain * 0.65 + fine * 0.35;
+		vec3 fresh = mix(wood_dark, wood_light, 0.3 + tone * 0.45);
+		vec3 grey = mix(weathered_dark, weathered_light, 0.25 + tone * 0.5);
 		col = mix(fresh, grey, clamp(exposure * 0.75 + rnd * 0.25, 0.0, 1.0));
-		col *= 0.8 + rnd * 0.32;
-		col = mix(col, wood_dark * 0.45, knots);
-		float crack = 1.0 - smoothstep(0.0, 0.035, abs(fine - 0.5));
-		col *= 1.0 - crack * 0.55;
-		rough = 0.86;
-		nmap = texture(noise_normal, g * vec2(1.0, 0.5)).rgb;
-		nmap_depth = 1.3;
+		col *= (0.8 + fract(rnd * 13.37) * 0.3) * (1.0 - rings * 0.13);
+		col = mix(col, wood_dark * 0.6, knots * 0.8);
+		float crack_n = texture(noise_detail, vec2(uv.x * 0.21, uv.y * 2.6) + rnd * 5.3).r;
+		float crack = (1.0 - smoothstep(0.0, 0.012, abs(crack_n - 0.5))) * step(0.6, fract(rnd * 5.71));
+		col *= 1.0 - crack * 0.4;
+		rough = 0.9;
+		spec = 0.22;
+		nmap = texture(noise_normal, g * vec2(1.5, 1.0)).rgb;
+		nmap_depth = 0.28;
 		if (v_material > 0.12 && v_material < 0.28) {
 			float peel = texture(noise_detail, uv * 0.9 + rnd * 4.3).r + texture(noise_cells, uv * 2.6).r * 0.25;
-			float keep = smoothstep(0.5, 0.56, peel + 0.12 - exposure * 0.15);
-			col = mix(col, paint * (0.8 + fine * 0.3), keep);
+			// Paint survives indoors; outside it is chalky and has flaked off
+			// in patches.
+			float keep = smoothstep(0.36, 0.46, peel + 0.22 - exposure * 0.18);
+			vec3 paint_col = mix(paint, paint * vec3(0.74, 0.75, 0.78), exposure * 0.7);
+			col = mix(col, paint_col * (0.86 + fine * 0.2), keep);
 			rough = mix(rough, 0.7, keep);
 		} else if (v_material >= 0.28) {
 			float rust_n = texture(noise_detail, uv * 0.8 + rnd * 2.0).r * 0.6 + texture(noise_cells, uv * 2.1).r * 0.4;

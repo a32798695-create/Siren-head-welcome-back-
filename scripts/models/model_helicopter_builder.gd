@@ -4,7 +4,8 @@ extends RefCounted
 ## with glazing and an open door, padded cabin interior (frames, stringers,
 ## troop bench, passenger seat, cargo under a net, red lamp, crew panel),
 ## dark cockpit with glowing instruments, engine cowling, exhausts, tail boom,
-## fin, stabiliser, skids, rotors and the emissive navigation lights.
+## fin, stabiliser, skids, rotors, the emissive navigation lights and the
+## swivelling searchlight (yoke, lamp, lens, haze beam cone and glare quad).
 ##
 ## Model space: origin on the ground under the cabin (skids at y = 0), nose
 ## along -Z, the open sliding door on the right (+X).
@@ -19,7 +20,14 @@ const CABIN_Z1 := 0.6
 const MAIN_ROTOR_POS := Vector3(0.0, 3.62, -1.0)
 const TAIL_ROTOR_POS := Vector3(-0.36, 3.42, 8.95)
 const CABIN_LIGHT_POS := Vector3(0.0, 2.3, -1.55)
+## Searchlight mount under the nose (part of the body).
 const SEARCHLIGHT_POS := Vector3(0.0, 0.62, -5.15)
+## Searchlight gimbal: the pan pivot under the mount (helicopter space), the
+## tilt axis below it (pan space) and the lens centre on the lamp's axis
+## (tilt space; the lamp shines along -Z).
+const SEARCH_PAN_POS := Vector3(0.0, 0.56, -5.15)
+const SEARCH_TILT_OFFSET := Vector3(0.0, -0.15, 0.0)
+const SEARCH_LENS_OFFSET := Vector3(0.0, 0.0, -0.195)
 const ROTOR_RADIUS := 7.0
 const TAIL_ROTOR_RADIUS := 1.3
 const STROBE_POSITIONS: Array[Vector3] = [Vector3(0.0, 4.2, 9.12), Vector3(0.0, 0.58, -0.4)]
@@ -71,20 +79,28 @@ static var _tables: Dictionary = {}
 
 # --- Public builders --------------------------------------------------------------------
 
-## The static body: fuselage, interior, cockpit, tail, skids and lamps.
-static func build_body() -> ArrayMesh:
+## The static body as two meshes, [exterior, cabin]. The exterior holds the
+## fuselage skin, glazing, cowling, tail, skids, door and navigation lights;
+## the cabin holds everything inside (padded lining, floor, frames, troop
+## bench, passenger seat, cargo, cockpit interior, cabin lamp and panel
+## lights), so the red cabin lamp can be limited to it.
+static func build_body() -> Array[ArrayMesh]:
 	var s := {}
-	for id: StringName in [&"heli_hull", &"heli_dark", &"heli_interior", &"heli_floor", &"heli_frame",
-			&"heli_glass", &"canvas_red", &"webbing_red", &"cargo_net", &"canvas_seat"]:
+	for id: StringName in [&"heli_hull", &"heli_dark", &"heli_glass"]:
 		s[id] = ModelSurface.new()
+	var c := {}
+	for id: StringName in [&"heli_dark", &"heli_interior", &"heli_floor", &"heli_frame", &"canvas_red",
+			&"webbing_red", &"cargo_net", &"canvas_seat"]:
+		c[id] = ModelSurface.new()
+	var lamp := ModelSurface.new()
 	var red := ModelSurface.new()
 	var green := ModelSurface.new()
 	var white := ModelSurface.new()
 	var glow := ModelSurface.new()
 	var amber := ModelSurface.new()
-	_fuselage(s)
-	_cabin(s, red, glow, amber)
-	_cockpit(s, glow, amber)
+	_fuselage(s, c)
+	_cabin(c, lamp, glow, amber)
+	_cockpit(c, glow, amber)
 	_exterior(s)
 	# Navigation lights: red left, green right, white tail.
 	for p: Vector3 in [Vector3(-1.58, 2.3, 7.7), Vector3(-0.98, 2.53, -3.35)]:
@@ -92,17 +108,18 @@ static func build_body() -> ArrayMesh:
 	for p: Vector3 in [Vector3(1.58, 2.3, 7.7), Vector3(0.98, 2.53, -3.35)]:
 		ModelShapes.ellipsoid(Vector3(0.05, 0.04, 0.05), 4, 8, Transform3D(Basis.IDENTITY, p)).emit(green)
 	ModelShapes.ellipsoid(Vector3(0.05, 0.05, 0.05), 4, 8, Transform3D(Basis.IDENTITY, Vector3(0.0, 2.42, 9.42))).emit(white)
-	var mesh := ArrayMesh.new()
-	for id: StringName in s:
-		var surf: ModelSurface = s[id]
-		if surf.vertex_count() > 0:
-			surf.commit(mesh, ModelMaterials.get_material(id), String(id))
-	red.commit(mesh, ModelMaterials.emissive(Color(1.0, 0.08, 0.05), 4.0), "lamp_red")
-	green.commit(mesh, ModelMaterials.emissive(Color(0.1, 1.0, 0.3), 3.0), "lamp_green")
-	white.commit(mesh, ModelMaterials.emissive(Color(1.0, 0.95, 0.85), 3.0), "lamp_white")
-	glow.commit(mesh, ModelMaterials.emissive(Color(0.25, 0.9, 0.45), 1.3), "instruments")
-	amber.commit(mesh, ModelMaterials.emissive(Color(1.0, 0.55, 0.1), 2.0), "indicators")
-	return mesh
+	var exterior := ArrayMesh.new()
+	_commit_all(exterior, s)
+	red.commit(exterior, ModelMaterials.emissive(Color(1.0, 0.08, 0.05), 4.0), "lamp_red")
+	green.commit(exterior, ModelMaterials.emissive(Color(0.1, 1.0, 0.3), 3.0), "lamp_green")
+	white.commit(exterior, ModelMaterials.emissive(Color(1.0, 0.95, 0.85), 3.0), "lamp_white")
+	var cabin := ArrayMesh.new()
+	_commit_all(cabin, c)
+	lamp.commit(cabin, ModelMaterials.emissive(Color(1.0, 0.08, 0.05), 4.0), "cabin_lamp")
+	glow.commit(cabin, ModelMaterials.emissive(Color(0.25, 0.9, 0.45), 1.3), "instruments")
+	amber.commit(cabin, ModelMaterials.emissive(Color(1.0, 0.55, 0.1), 2.0), "indicators")
+	var meshes: Array[ArrayMesh] = [exterior, cabin]
+	return meshes
 
 
 ## Main rotor (hub at the origin, blades in the XZ plane).
@@ -113,11 +130,26 @@ static func build_main_rotor() -> ArrayMesh:
 	for k in 4:
 		var yaw := Basis(Vector3.UP, TAU * float(k) / 4.0)
 		var grip := yaw * Basis(Vector3.RIGHT, deg_to_rad(5.0))
-		ModelShapes.rounded_box(s, Transform3D(grip, yaw * Vector3(0.0, 0.0, -0.38)), Vector3(0.09, 0.07, 0.24), 0.03)
+		ModelShapes.rounded_box(s, Transform3D(grip, yaw * Vector3(0.0, 0.0, -0.38)), Vector3(0.09, 0.07, 0.24), 0.03,
+				Color.WHITE, true)
+		# Blade: an airfoil (leading edge towards +X, the direction of travel)
+		# from inside the grip to a closed tip, drooping slightly and pitched.
 		var blade := yaw * Basis(Vector3.RIGHT, deg_to_rad(-1.2)) * Basis(Vector3.BACK, deg_to_rad(4.0))
-		var mid := (0.5 + ROTOR_RADIUS) * 0.5
-		ModelShapes.rounded_box(s, Transform3D(blade, yaw * Vector3(0.0, -mid * 0.02, -mid)),
-				Vector3(0.26, 0.032, (ROTOR_RADIUS - 0.5) * 0.5), 0.03)
+		var spans := PackedFloat32Array([0.45, ROTOR_RADIUS - 0.35, ROTOR_RADIUS - 0.02, ROTOR_RADIUS])
+		var foil := ModelGrid.new(spans.size(), 8, true)
+		for r in spans.size():
+			var tip := r == spans.size() - 1
+			for c in 8:
+				var th := -TAU * float(c) / 8.0
+				var x := 0.26 * cos(th) * (0.96 if r == 2 else 1.0)
+				var y := 0.03 * sin(th) * (0.55 + 0.45 * cos(th))
+				if tip:
+					x *= 0.9
+					y = 0.0
+				foil.positions[foil.index(r, c)] = blade * Vector3(x, y, -spans[r])
+			foil.row_v[r] = spans[r]
+		foil.u_length = 1.06
+		foil.emit(s)
 	var mesh := ArrayMesh.new()
 	s.commit(mesh, ModelMaterials.get_material(&"heli_dark"), "rotor")
 	return mesh
@@ -163,14 +195,87 @@ static func build_strobes() -> ArrayMesh:
 	return mesh
 
 
-## The searchlight lens (shown while the searchlight is on).
+## Searchlight yoke (pan space, origin at the pan pivot): the turning collar
+## under the mount, the cross bar and the two fork arms down to the tilt axis.
+static func build_search_yoke() -> ArrayMesh:
+	var s := ModelSurface.new()
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.0, -0.035), Vector2(0.055, -0.035), Vector2(0.066, -0.02),
+		Vector2(0.066, 0.0), Vector2(0.0, 0.0)]), 10).emit(s)
+	ModelShapes.rounded_box(s, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.045, 0.0)), Vector3(0.172, 0.014, 0.042),
+			0.01, Color.WHITE, true)
+	for sx: float in [1.0, -1.0]:
+		ModelShapes.rounded_box(s, Transform3D(Basis.IDENTITY, Vector3(0.159 * sx, -0.1, 0.0)),
+				Vector3(0.013, 0.068, 0.042), 0.01, Color.WHITE, true)
+	var mesh := ArrayMesh.new()
+	s.commit(mesh, ModelMaterials.get_material(&"heli_dark"), "search_yoke")
+	return mesh
+
+
+## Searchlight lamp (tilt space, origin on the tilt axis, shining along -Z):
+## housing with a front bezel and trunnions, the chrome reflector inside and
+## the cover glass.
+static func build_search_head() -> ArrayMesh:
+	var axis := Transform3D(ModelShapes.basis_y(Vector3.FORWARD, Vector3.UP), Vector3.ZERO)
+	var housing := ModelSurface.new()
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.0, -0.13), Vector2(0.06, -0.128), Vector2(0.1, -0.11),
+		Vector2(0.121, -0.07), Vector2(0.121, 0.13), Vector2(0.137, 0.15), Vector2(0.137, 0.185),
+		Vector2(0.119, 0.19), Vector2(0.111, 0.178)]), 10, axis).emit(housing)
+	for sx: float in [1.0, -1.0]:
+		var side := Transform3D(ModelShapes.basis_y(Vector3(sx, 0.0, 0.0), Vector3.UP), Vector3(0.112 * sx, 0.0, 0.0))
+		ModelShapes.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.03, 0.0), Vector2(0.03, 0.036),
+			Vector2(0.0, 0.036)]), 6, side).emit(housing)
+	var chrome := ModelSurface.new()
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.111, 0.178), Vector2(0.1, 0.165), Vector2(0.07, 0.118),
+		Vector2(0.035, 0.093), Vector2(0.0, 0.088)]), 10, axis).emit(chrome)
+	var glass := ModelSurface.new()
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.112, 0.179), Vector2(0.0, 0.184)]), 10, axis).emit(glass)
+	var mesh := ArrayMesh.new()
+	housing.commit(mesh, ModelMaterials.get_material(&"heli_dark"), "search_housing")
+	chrome.commit(mesh, ModelMaterials.get_material(&"reflector"), "search_reflector")
+	glass.commit(mesh, ModelMaterials.get_material(&"heli_glass"), "search_glass")
+	return mesh
+
+
+## The glowing searchlight lens (tilt space; shown while the light is on).
 static func build_search_lens() -> ArrayMesh:
 	var s := ModelSurface.new()
-	var basis := ModelShapes.basis_y(Vector3(0.0, -0.5, -0.87), Vector3.UP)
-	ModelShapes.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.09, 0.0), Vector2(0.085, 0.012),
-		Vector2(0.0, 0.02)]), 12, Transform3D(basis, SEARCHLIGHT_POS + Vector3(0.0, -0.05, -0.1))).emit(s)
+	var xform := Transform3D(ModelShapes.basis_y(Vector3.FORWARD, Vector3.UP), Vector3.ZERO)
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.113, 0.184), Vector2(0.0, 0.188)]), 10, xform).emit(s)
 	var mesh := ArrayMesh.new()
-	s.commit(mesh, ModelMaterials.emissive(Color(1.0, 0.97, 0.88), 6.0), "search_lens")
+	s.commit(mesh, ModelMaterials.emissive(Color(1.0, 0.97, 0.9), 8.0), "search_lens")
+	return mesh
+
+
+## Unit cone for the searchlight's haze beam: apex at the origin, opening
+## along -Z to radius 1 at z = -1 (a polygon circumscribing that circle),
+## open at both ends. The shader derives the real cone from the node's scale.
+static func build_beam_cone() -> ArrayMesh:
+	var s := ModelSurface.new()
+	var cols := 16
+	var grid := ModelGrid.new(2, cols, true)
+	var rr := 1.0 / cos(PI / float(cols))
+	for c in cols:
+		var th := TAU * float(c) / float(cols)
+		grid.positions[grid.index(0, c)] = Vector3.ZERO
+		grid.positions[grid.index(1, c)] = Vector3(sin(th) * rr, cos(th) * rr, -1.0)
+	grid.row_v[0] = 0.0
+	grid.row_v[1] = 1.0
+	grid.emit(s)
+	var mesh := ArrayMesh.new()
+	s.commit(mesh, ModelMaterials.get_material(&"search_beam"), "beam")
+	return mesh
+
+
+## Unit quad (-0.5..0.5) that the lens-glare shader turns towards the camera.
+static func build_flare_quad() -> ArrayMesh:
+	var s := ModelSurface.new()
+	var a := s.add_vertex(Vector3(-0.5, -0.5, 0.0), Vector3.BACK, Vector2(0.0, 1.0))
+	var b := s.add_vertex(Vector3(0.5, -0.5, 0.0), Vector3.BACK, Vector2(1.0, 1.0))
+	var c := s.add_vertex(Vector3(0.5, 0.5, 0.0), Vector3.BACK, Vector2(1.0, 0.0))
+	var d := s.add_vertex(Vector3(-0.5, 0.5, 0.0), Vector3.BACK, Vector2(0.0, 0.0))
+	_quad_facing(s, a, b, c, d, Vector3.BACK)
+	var mesh := ArrayMesh.new()
+	s.commit(mesh, ModelMaterials.get_material(&"search_flare"), "flare")
 	return mesh
 
 
@@ -339,7 +444,16 @@ static func _shell(table: Array[PackedFloat32Array], zs: PackedFloat32Array, ins
 	return grid
 
 
-static func _fuselage(s: Dictionary) -> void:
+static func _commit_all(mesh: ArrayMesh, surfaces: Dictionary) -> void:
+	for id: StringName in surfaces:
+		var surf: ModelSurface = surfaces[id]
+		if surf.vertex_count() > 0:
+			surf.commit(mesh, ModelMaterials.get_material(id), String(id))
+
+
+## Outer skin, cowling, intakes and exhausts into [param s]; the padded cabin
+## lining and the cockpit tub into [param c].
+static func _fuselage(s: Dictionary, c: Dictionary) -> void:
 	var table := _table(&"hull", _HULL)
 	var zs := PackedFloat32Array(_HULL_ROWS)
 	var hull := _shell(table, zs, Vector3.ZERO)
@@ -361,12 +475,12 @@ static func _fuselage(s: Dictionary) -> void:
 	var lining := _shell(table, cabin_rows, Vector3(0.1, 0.15, 0.05))
 	lining.colors.fill(Color(0.9, 0.0, 0.0))
 	lining.bake_concavity(0.5, 3.0)
-	lining.emit(s[&"heli_interior"], true)
+	lining.emit(c[&"heli_interior"], true)
 	var cockpit_rows := PackedFloat32Array([-6.0, -5.92, -5.75, -5.55, -5.3, -5.05, -4.75, -4.45, -4.15,
 		-3.85, -3.55, CABIN_Z0])
 	var tub := _shell(table, cockpit_rows, Vector3(0.07, 0.08, 0.06))
 	tub.colors.fill(Color(0.6, 0.0, 0.0))
-	tub.emit(s[&"heli_dark"], true)
+	tub.emit(c[&"heli_dark"], true)
 	# Engine cowling on the roof, with intakes and exhausts.
 	var cowl := _loft(_table(&"cowl", _COWL), PackedFloat32Array(_COWL_ROWS), _columns(24, PackedFloat32Array()))
 	cowl.emit(s[&"heli_hull"])
@@ -385,7 +499,7 @@ static func _fuselage(s: Dictionary) -> void:
 
 # --- Cabin interior -----------------------------------------------------------------------
 
-static func _cabin(s: Dictionary, red: ModelSurface, glow: ModelSurface, amber: ModelSurface) -> void:
+static func _cabin(s: Dictionary, lamp: ModelSurface, glow: ModelSurface, amber: ModelSurface) -> void:
 	var table := _table(&"hull", _HULL)
 	var frame: ModelSurface = s[&"heli_frame"]
 	var lining: ModelSurface = s[&"heli_interior"]
@@ -461,7 +575,7 @@ static func _cabin(s: Dictionary, red: ModelSurface, glow: ModelSurface, amber: 
 	# Red tactical lamp and the crew panel on the front bulkhead.
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, CABIN_LIGHT_POS + Vector3(0.0, 0.1, 0.0)),
 			Vector3(0.09, 0.035, 0.14), 0.015)
-	ModelShapes.rounded_box(red, Transform3D(Basis.IDENTITY, CABIN_LIGHT_POS + Vector3(0.0, 0.06, 0.0)),
+	ModelShapes.rounded_box(lamp, Transform3D(Basis.IDENTITY, CABIN_LIGHT_POS + Vector3(0.0, 0.06, 0.0)),
 			Vector3(0.06, 0.015, 0.1), 0.01)
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(-0.72, 1.72, CABIN_Z0 + 0.045)),
 			Vector3(0.16, 0.12, 0.035), 0.01)
@@ -571,12 +685,12 @@ static func _rod(s: ModelSurface, a: Vector3, b: Vector3, radius: float) -> void
 static func _cockpit(s: Dictionary, glow: ModelSurface, amber: ModelSurface) -> void:
 	var dark: ModelSurface = s[&"heli_dark"]
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(0.0, FLOOR_Y - 0.02, -4.7)),
-			Vector3(0.95, 0.02, 1.25), 0.01, Color(0.6, 0.0, 0.0))
+			Vector3(0.95, 0.02, 1.25), 0.01, Color(0.6, 0.0, 0.0), true)
 	for sx: float in [1.0, -1.0]:
 		ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(0.5 * sx, 1.08, -3.92)),
-				Vector3(0.24, 0.05, 0.24), 0.03)
+				Vector3(0.24, 0.05, 0.24), 0.03, Color.WHITE, true)
 		ModelShapes.rounded_box(dark, Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0.5 * sx, 1.45, -3.66)),
-				Vector3(0.24, 0.32, 0.05), 0.03)
+				Vector3(0.24, 0.32, 0.05), 0.03, Color.WHITE, true)
 		ModelShapes.rounded_box(s[&"canvas_seat"], Transform3D(Basis.IDENTITY, Vector3(0.5 * sx, 1.15, -3.94)),
 				Vector3(0.21, 0.03, 0.21), 0.02, Color.WHITE, true)
 		_rod(dark, Vector3(0.5 * sx, FLOOR_Y, -4.35), Vector3(0.5 * sx, 1.25, -4.25), 0.02)
@@ -584,7 +698,7 @@ static func _cockpit(s: Dictionary, glow: ModelSurface, amber: ModelSurface) -> 
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-18.0))
 	ModelShapes.rounded_box(dark, Transform3D(tilt, Vector3(0.0, 1.62, -4.85)), Vector3(0.85, 0.22, 0.05), 0.02)
 	ModelShapes.rounded_box(dark, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-70.0)), Vector3(0.0, 1.86, -4.92)),
-			Vector3(0.8, 0.12, 0.02), 0.01)
+			Vector3(0.8, 0.12, 0.02), 0.01, Color.WHITE, true)
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(0.0, 1.0, -4.45)), Vector3(0.14, 0.26, 0.38), 0.03)
 	for k in 4:
 		var x := -0.6 + 0.4 * float(k)
@@ -677,9 +791,11 @@ static func _exterior(s: Dictionary) -> void:
 	ModelShapes.rounded_box(dark, Transform3D(Basis.IDENTITY, Vector3(1.3, 1.6, dz0 + 0.12)), Vector3(0.025, 0.1, 0.02), 0.008)
 	_rod(dark, Vector3(1.22, DOOR_Y1 + 0.09, DOOR_Z0 - 0.1), Vector3(1.2, DOOR_Y1 + 0.09, dz1 + 0.05), 0.022)
 	_rod(dark, Vector3(1.27, DOOR_Y0 - 0.06, DOOR_Z0 - 0.1), Vector3(1.27, DOOR_Y0 - 0.06, dz1 + 0.05), 0.02)
-	# Searchlight turret under the nose, antennas and pitot tubes.
-	ModelShapes.lathe(PackedVector2Array([Vector2(0.0, -0.12), Vector2(0.1, -0.11), Vector2(0.15, -0.04),
-		Vector2(0.15, 0.06), Vector2(0.0, 0.08)]), 14, Transform3D(Basis.IDENTITY, SEARCHLIGHT_POS)).emit(dark)
+	# Searchlight mount under the nose (the lamp on its gimbal is a separate,
+	# moving part: build_search_yoke / build_search_head), antennas and pitots.
+	ModelShapes.lathe(PackedVector2Array([Vector2(0.0, -0.06), Vector2(0.034, -0.06), Vector2(0.04, -0.03),
+		Vector2(0.12, 0.0), Vector2(0.145, 0.05), Vector2(0.0, 0.09)]), 12,
+		Transform3D(Basis.IDENTITY, SEARCHLIGHT_POS)).emit(dark)
 	_rod(dark, Vector3(0.0, 2.5, 4.2), Vector3(0.0, 3.05, 4.5), 0.012)
 	_rod(dark, Vector3(0.0, 0.62, -3.0), Vector3(0.0, 0.3, -2.8), 0.01)
 	for sx: float in [1.0, -1.0]:

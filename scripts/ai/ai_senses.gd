@@ -8,6 +8,9 @@ extends RefCounted
 ##   farther than PLAYER_SIGHT_RANGE, and a ray (mask 1: terrain, trunks,
 ##   houses) from the player's eye to that point is unobstructed. `seen` is
 ##   the debounced version used for the edge-triggered event.
+## * Siren Head "could be noticed" (`visible`, body_visible_at) when such a
+##   point is anywhere on the screen, with a margin for head turns, and
+##   unobstructed within the fog range. Teleports require that this is false.
 ## * Siren Head sees the player with a ray from its head to the player's eye,
 ##   up to SIGHT_RANGE (farther when the flashlight points at it), and never
 ##   while the player is indoors.
@@ -21,6 +24,9 @@ const FLASHLIGHT_SIGHT_RANGE := 90.0
 ## cos(35°): the flashlight counts as "pointing at" Siren Head inside this cone.
 const FLASHLIGHT_CONE_COS := 0.819
 const VIEW_CONE_FACTOR := 0.45
+## Per-axis cone (× field of view) inside which Siren Head could be noticed at
+## all: the whole screen (0.5) plus a margin for turning between two samples.
+const NOTICE_CONE_FACTOR := 0.6
 ## Beyond this distance the fog hides Siren Head completely.
 const FOG_HIDE_RANGE := 120.0
 ## Staring only counts inside this distance.
@@ -38,11 +44,12 @@ const HEAD_HEIGHT := 11.3
 var looked_at: bool = false
 ## Debounced `looked_at` (drives Events.siren_head_seen).
 var seen: bool = false
-## Siren Head is inside the player's view cone within PLAYER_SIGHT_RANGE
-## (occluded or not).
+## Siren Head is inside the player's view cone (VIEW_CONE_FACTOR) within
+## PLAYER_SIGHT_RANGE (occluded or not).
 var in_view: bool = false
-## Some part of Siren Head is in view and unobstructed within the fog range
-## (it could be noticed, even if too far to count as "looked at").
+## Some part of Siren Head is on the screen (NOTICE_CONE_FACTOR) and
+## unobstructed within the fog range: it could be noticed, even if too far or
+## too far off-centre to count as "looked at".
 var visible: bool = false
 ## The ray from the player's eye to the chest is blocked (hidden behind cover).
 var chest_occluded: bool = false
@@ -66,6 +73,8 @@ var _query := PhysicsRayQueryParameters3D.new()
 var _camera_inverse := Transform3D.IDENTITY
 var _tan_h: float = 1.0
 var _tan_v: float = 0.6
+var _notice_tan_h: float = 1.5
+var _notice_tan_v: float = 0.9
 var _unseen_time: float = 0.0
 
 
@@ -90,15 +99,17 @@ func update(space: PhysicsDirectSpaceState3D, player, root: Vector3, head: Vecto
 
 ## True when the view cone contains `point` (ignores occlusion and range).
 func point_in_view(point: Vector3) -> bool:
-	var local: Vector3 = _camera_inverse * point
-	if local.z > -0.2:
-		return false
-	var depth: float = -local.z
-	return absf(local.x) <= depth * _tan_h and absf(local.y) <= depth * _tan_v
+	return _in_cone(point, _tan_h, _tan_v)
 
 
-## True if the player could see a Siren Head standing with its root at `root`
-## (any of hips/chest/head in view, in range and unobstructed).
+## True when `point` is on the screen, with the notice margin (ignores
+## occlusion and range).
+func point_on_screen(point: Vector3) -> bool:
+	return _in_cone(point, _notice_tan_h, _notice_tan_v)
+
+
+## True if the player could notice a Siren Head standing with its root at
+## `root` (any of hips/chest/head on screen, in the fog range, unobstructed).
 func body_visible_at(root: Vector3) -> bool:
 	if _space == null:
 		return false
@@ -106,9 +117,16 @@ func body_visible_at(root: Vector3) -> bool:
 		return false
 	for height: float in [HEAD_HEIGHT, CHEST_HEIGHT, HIPS_HEIGHT]:
 		var point: Vector3 = root + Vector3(0.0, height, 0.0)
-		if point_in_view(point) and ray_clear(eye, point):
+		if point_on_screen(point) and ray_clear(eye, point):
 			return true
 	return false
+
+
+## Re-reads only the player's eye and camera, so that body_visible_at() and
+## the cone tests describe this very frame (timers and flags stay untouched).
+func refresh_view(player) -> void:
+	eye = player.get_eye_position()
+	_read_camera(player)
 
 
 ## True if the line from `from` to `to` crosses no world geometry.
@@ -120,7 +138,14 @@ func ray_clear(from: Vector3, to: Vector3) -> bool:
 	return _space.intersect_ray(_query).is_empty()
 
 
-## Forgets every sighting (used when Siren Head is deactivated or teleported).
+## Refreshes only the horizontal distance (cheap; called every frame so
+## distance checks never lag behind a teleport or a fast player).
+func update_distance(root: Vector3, player_position_now: Vector3) -> void:
+	player_position = player_position_now
+	distance = Vector2(root.x - player_position_now.x, root.z - player_position_now.z).length()
+
+
+## Forgets every sighting (used when Siren Head is deactivated).
 func reset_contact() -> void:
 	looked_at = false
 	seen = false
@@ -154,7 +179,17 @@ func _read_camera(player) -> void:
 	var hfov: float = 2.0 * atan(tan(vfov * 0.5) * aspect)
 	_tan_h = tan(minf(VIEW_CONE_FACTOR * hfov, 1.5))
 	_tan_v = tan(minf(VIEW_CONE_FACTOR * vfov, 1.5))
+	_notice_tan_h = tan(minf(NOTICE_CONE_FACTOR * hfov, 1.5))
+	_notice_tan_v = tan(minf(NOTICE_CONE_FACTOR * vfov, 1.5))
 	_camera_inverse = xform.affine_inverse()
+
+
+func _in_cone(point: Vector3, tan_h: float, tan_v: float) -> bool:
+	var local: Vector3 = _camera_inverse * point
+	if local.z > -0.2:
+		return false
+	var depth: float = -local.z
+	return absf(local.x) <= depth * tan_h and absf(local.y) <= depth * tan_v
 
 
 func _sample_player_view(head: Vector3, chest: Vector3, hips: Vector3, dt: float) -> void:
@@ -165,15 +200,17 @@ func _sample_player_view(head: Vector3, chest: Vector3, hips: Vector3, dt: float
 	if eye.distance_to(chest) <= FOG_HIDE_RANGE:
 		chest_occluded = not ray_clear(eye, chest)
 		for point: Vector3 in [head, chest, hips]:
-			if not point_in_view(point):
+			if not point_on_screen(point):
 				continue
-			var near: bool = eye.distance_to(point) <= PLAYER_SIGHT_RANGE
-			if near:
+			var attended: bool = point_in_view(point) and eye.distance_to(point) <= PLAYER_SIGHT_RANGE
+			if attended:
 				in_view = true
 			var clear: bool = (not chest_occluded) if point == chest else ray_clear(eye, point)
-			if clear:
-				visible = true
-				looked_at = near
+			if not clear:
+				continue
+			visible = true
+			if attended:
+				looked_at = true
 				break
 	if looked_at:
 		_unseen_time = 0.0

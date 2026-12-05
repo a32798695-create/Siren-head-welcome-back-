@@ -5,21 +5,35 @@ extends Node3D
 ##
 ## Calibrated for phone screens: the scene is dark but never black. A cool
 ## ambient term keeps the near forest floor readable, the moon gives a faint
-## key light and rims, and depth fog lit by the moon (with forward scatter
-## around it) turns everything beyond ~40 m into layered silhouettes, so a
-## 12 m figure stays readable as a dark shape at 30-50 m while the tree draw
-## distance always ends inside fully opaque fog. A mild height fog thickens
+## key light and rims, and a pale moonlit depth fog (brighter around the moon
+## through forward scatter) turns the forest into layered silhouettes. The
+## fog is the same on every preset. At eye level it is ~20 % at 30 m, ~45 %
+## at 50 m and opaque at `fog_end`, so a 12 m figure reads as a dark shape
+## at 30-50 m and vanishes beyond ~90 m. Seen from well above the trees (the
+## intro helicopter) the dense mist lies below the line of sight: the owner
+## blends towards the aerial profile with set_aerial_blend(), where a figure
+## at 80-90 m still stands out against the mist. Trees beyond the preset's
+## draw distance continue as a horizon LOD up to get_opaque_distance(), and
+## the sky below the horizon has the fog colour, so neither the end of the
+## forest nor the camera far plane ever shows. A mild height fog thickens
 ## the hollows. Dust motes drift around the camera on High and Ultra.
 
 const MOON_COLOR := Color(0.66, 0.75, 0.98)
-const FOG_COLOR := Color(0.052, 0.064, 0.086)
+## Keep in sync with horizon_color/ground_color in night_sky.gdshader.
+const FOG_COLOR := Color(0.16, 0.19, 0.235)
 const AMBIENT_COLOR := Color(0.13, 0.15, 0.2)
+## Fraction of fog_end beyond which the fog hides everything (> 97 %).
+const OPAQUE_FRACTION := 0.92
 
-## Fraction of the tree draw distance at which the depth fog is opaque.
-@export var fog_end_factor := 0.94
+## Eye-level depth fog: opaque at fog_end (m).
+@export var fog_end := 120.0
 @export var fog_begin := 1.5
-@export var fog_curve := 0.8
-@export var ambient_energy := 1.2
+@export var fog_curve := 0.85
+## Aerial depth fog (camera high above the canopy).
+@export var aerial_fog_begin := 25.0
+@export var aerial_fog_end := 158.0
+@export var aerial_fog_curve := 1.0
+@export var ambient_energy := 1.5
 @export var moon_energy := 0.42
 @export var exposure := 1.3
 
@@ -30,6 +44,7 @@ var moon: DirectionalLight3D
 var _dust: CPUParticles3D
 var _structure_materials: Array[ShaderMaterial] = []
 var _fog_end_override := 0.0
+var _aerial := 0.0
 
 
 ## Creates the environment and moon. Azimuth is measured in degrees from -Z
@@ -54,13 +69,23 @@ func setup(moon_azimuth_deg: float, moon_elevation_deg: float) -> void:
 	environment.fog_light_energy = 1.0
 	environment.fog_sun_scatter = 0.45
 	environment.fog_density = 1.0
-	environment.fog_depth_begin = fog_begin
-	environment.fog_depth_end = 100.0
-	environment.fog_depth_curve = fog_curve
+	_apply_fog()
 	environment.fog_sky_affect = 0.62
 	environment.fog_height = -3.0
 	environment.fog_height_density = 0.045
 	environment.glow_enabled = false
+	# SSAO (High/Ultra): contact darkening where trunks, walls, furniture and
+	# props meet the ground. The night is mostly ambient-lit, so it acts on the
+	# ambient term with a little on direct light (the flashlight) too.
+	environment.ssao_enabled = false
+	environment.ssao_radius = 1.1
+	environment.ssao_intensity = 2.2
+	environment.ssao_power = 1.6
+	environment.ssao_detail = 0.6
+	environment.ssao_horizon = 0.06
+	environment.ssao_sharpness = 0.98
+	environment.ssao_light_affect = 0.2
+	environment.ssao_ao_channel_affect = 0.0
 	environment.glow_intensity = 0.55
 	environment.glow_strength = 1.0
 	environment.glow_bloom = 0.04
@@ -68,7 +93,9 @@ func setup(moon_azimuth_deg: float, moon_elevation_deg: float) -> void:
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 1.0
-	environment.adjustment_contrast = 1.08
+	# Contrast stays at 1: the adjustment pivots around mid-grey after
+	# tonemapping and would clip the dimly lit forest floor to black.
+	environment.adjustment_contrast = 1.0
 	environment.adjustment_saturation = 0.78
 	world_environment = WorldEnvironment.new()
 	world_environment.name = "WorldEnvironment"
@@ -120,20 +147,28 @@ func setup(moon_azimuth_deg: float, moon_elevation_deg: float) -> void:
 	_structure_materials = [WorldMaterials.structure_house(), WorldMaterials.structure_props()]
 
 
-## Forces a fixed depth-fog end (the menu clearing), 0 = follow the preset.
+## Forces a fixed depth-fog end (the small menu clearing), 0 = use fog_end.
 func set_fog_end_override(distance: float) -> void:
 	_fog_end_override = distance
-	environment.fog_depth_end = distance if distance > 0.0 else environment.fog_depth_end
+	_apply_fog()
+
+
+## 0 = eye-level fog, 1 = aerial fog (see the class description).
+func set_aerial_blend(weight: float) -> void:
+	_aerial = clampf(weight, 0.0, 1.0)
+	_apply_fog()
+
+
+## Distance (m) beyond which the fog hides everything: scenery must reach it.
+func get_opaque_distance() -> float:
+	return _current_fog_end() * OPAQUE_FRACTION
 
 
 ## Applies a Settings.get_graphics_config() dictionary.
 func apply_graphics(config: Dictionary) -> void:
-	var draw := float(config.get("tree_draw_distance", 100.0))
-	environment.fog_depth_end = _fog_end_override if _fog_end_override > 0.0 else draw * fog_end_factor
+	_apply_fog()
 	environment.glow_enabled = bool(config.get("glow", false))
-	environment.ssao_enabled = bool(config.get("ssao", false)) and RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	environment.ssao_radius = 1.2
-	environment.ssao_intensity = 1.6
+	environment.ssao_enabled = bool(config.get("ssao", false))
 	var shadows := bool(config.get("moon_shadows", false))
 	moon.shadow_enabled = shadows
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(config.get("quality", 1)) >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -148,6 +183,16 @@ func apply_graphics(config: Dictionary) -> void:
 
 func _ready() -> void:
 	set_process(false)
+
+
+func _current_fog_end() -> float:
+	return _fog_end_override if _fog_end_override > 0.0 else lerpf(fog_end, aerial_fog_end, _aerial)
+
+
+func _apply_fog() -> void:
+	environment.fog_depth_begin = lerpf(fog_begin, aerial_fog_begin, _aerial)
+	environment.fog_depth_end = _current_fog_end()
+	environment.fog_depth_curve = lerpf(fog_curve, aerial_fog_curve, _aerial)
 
 
 func _process(_delta: float) -> void:

@@ -5,8 +5,9 @@ extends Node3D
 ## Plays in the real world above the spawn point. A military helicopter (M1
 ## HelicopterModel) flies along the spawn's forward direction, flaring from
 ## ~15 m/s to a slow drift ~28 m above the spawn ground. Inside the red-lit,
-## shaking cabin the camera looks out of the open right door, glances down
-## towards the Siren Head reveal point (1–3 s), whips round to the soldier (M1
+## shaking cabin the camera looks out of the open right door; the helicopter's
+## searchlight sweeps across the forest and catches Siren Head ~60 m away, the
+## camera glances down at it with a slight focus zoom (1–3 s), whips round to the soldier (M1
 ## SoldierModel) as he rises (~2.5 s); at 4.0 s he lunges and on push_contact
 ## the camera is shoved out of the door into a tumbling fall whose path is
 ## solved to end exactly at the spawn point. Impact: instant black, thud,
@@ -53,10 +54,18 @@ const TERRAIN_CLEARANCE := 34.0
 const PUSH_OUT_SPEED := 4.2
 const PUSH_UP_SPEED := 0.9
 const GRAVITY := 9.8
-## Siren Head reveal point relative to the spawn (§9.5).
-const REVEAL_RIGHT := 50.0
-const REVEAL_FORWARD := 40.0
-const REVEAL_AIM_HEIGHT := 9.0
+## Siren Head reveal point relative to the spawn (§9.5): the fallback aim when
+## the AI's Siren Head is not in the scene (it stands near this point).
+const REVEAL_RIGHT := 32.0
+const REVEAL_FORWARD := 6.0
+const REVEAL_AIM_HEIGHT := 8.0
+## Field of view while the eyes focus on the figure in the searchlight.
+const REVEAL_FOV := 48.0
+# Searchlight sweep (seconds): switched on, lands on Siren Head, moves on.
+const SEARCH_ON_TIME := 0.25
+const SEARCH_ARRIVE_TIME := 1.55
+const SEARCH_LEAVE_TIME := 2.75
+const SEARCH_GONE_TIME := 3.9
 const LYING_EYE_HEIGHT := 0.22
 const CABIN_FOV := 70.0
 const FALL_FOV := 86.0
@@ -83,6 +92,13 @@ var _forward: Vector3
 var _right: Vector3
 var _landing: Vector3
 var _reveal_point: Vector3
+## The AI's Siren Head root (group "siren_head"), looked up once.
+var _siren = null
+## Where the searchlight sweep starts and ends (ground points beside the reveal).
+var _sweep_from: Vector3
+var _sweep_to: Vector3
+var _searchlight_on: bool = false
+var _searchlight_released: bool = false
 var _heli_anchor: Vector3
 ## Passenger seat position in the helicopter's local space.
 var _seat_offset: Vector3
@@ -131,6 +147,8 @@ func prepare(world, player: Player) -> void:
 	_landing = ground + Vector3.UP * LYING_EYE_HEIGHT
 	_reveal_point = _spawn.origin + _right * REVEAL_RIGHT + _forward * REVEAL_FORWARD
 	_reveal_point.y = float(world.get_height(_reveal_point.x, _reveal_point.z)) + REVEAL_AIM_HEIGHT
+	_sweep_from = _ground_point(_reveal_point + _right * 16.0 + _forward * 14.0)
+	_sweep_to = _ground_point(_reveal_point - _right * 10.0 - _forward * 16.0)
 
 	_spawn_helicopter()
 	_spawn_soldier()
@@ -191,6 +209,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_phase_time += delta
 	_update_helicopter(_time)
+	_update_searchlight(_time)
 	match _phase:
 		Phase.CABIN:
 			_process_cabin(delta)
@@ -341,6 +360,56 @@ func _update_helicopter(t: float) -> void:
 	_heli.global_transform = Transform3D(_heli_basis(t), pos)
 
 
+# --- Searchlight ----------------------------------------------------------------------------
+
+## The searchlight (M1 HelicopterModel) scans the forest beside the flight
+## path, catches Siren Head and holds on him while the camera looks, then moves
+## on and is released to its default aim (seen again from the ground as the
+## helicopter leaves).
+func _update_searchlight(t: float) -> void:
+	if not is_instance_valid(_heli) or not _heli.has_method("aim_searchlight"):
+		return
+	if t < SEARCH_ON_TIME:
+		return
+	if not _searchlight_on:
+		_searchlight_on = true
+		_heli.set_searchlight(true)
+	if t >= SEARCH_GONE_TIME:
+		if not _searchlight_released:
+			_searchlight_released = true
+			_heli.release_searchlight()
+		return
+	var target := _reveal_target()
+	var aim: Vector3
+	if t < SEARCH_ARRIVE_TIME:
+		var u := smoothstep(SEARCH_ON_TIME, SEARCH_ARRIVE_TIME, t)
+		aim = _sweep_from.lerp(target, u)
+	elif t < SEARCH_LEAVE_TIME:
+		# Hold on the figure with the slight wobble of a hand-steered light.
+		var w := t * 1.7
+		aim = target + Vector3(sin(w) * 0.6, sin(w * 1.3 + 1.0) * 0.8, cos(w * 0.9) * 0.6)
+	else:
+		aim = target.lerp(_sweep_to, smoothstep(SEARCH_LEAVE_TIME, SEARCH_GONE_TIME, t))
+	_heli.aim_searchlight(aim)
+
+
+## Where the camera and the searchlight look for Siren Head: the AI's figure
+## (it chooses a clear spot near the contract point), else the contract point.
+func _reveal_target() -> Vector3:
+	if _siren == null or not is_instance_valid(_siren):
+		_siren = get_tree().get_first_node_in_group(&"siren_head")
+	if _siren != null:
+		if _siren.has_method("get_chest_position"):
+			return _siren.get_chest_position()
+		if _siren.has_method("get_head_position"):
+			return _siren.get_head_position() - Vector3.UP * 3.0
+	return _reveal_point
+
+
+func _ground_point(p: Vector3) -> Vector3:
+	return Vector3(p.x, float(_world.get_height(p.x, p.z)) + 0.5, p.z)
+
+
 # --- Cabin ----------------------------------------------------------------------------------
 
 func _process_cabin(delta: float) -> void:
@@ -362,7 +431,7 @@ func _update_cabin_camera(t: float, delta: float) -> void:
 	var seat_t := seat.global_transform.orthonormalized()
 	var eye := seat_t.origin
 	var out_door := Quaternion(Basis.from_euler(Vector3(deg_to_rad(-7.0), 0.0, 0.0)))
-	var reveal := _local_look(seat_t, _reveal_point - eye, deg_to_rad(65.0), deg_to_rad(-45.0), deg_to_rad(4.0))
+	var reveal := _local_look(seat_t, _reveal_target() - eye, deg_to_rad(65.0), deg_to_rad(-45.0), deg_to_rad(4.0))
 	var soldier_look := _local_look(seat_t, _soldier_head_position(t) - eye, PI, deg_to_rad(-30.0), deg_to_rad(40.0))
 	var look := out_door.slerp(reveal, smoothstep(LOOK_DOWN_START, LOOK_DOWN_END, t))
 	look = look.slerp(soldier_look, smoothstep(TURN_START, TURN_END, t))
@@ -371,7 +440,8 @@ func _update_cabin_camera(t: float, delta: float) -> void:
 	var jitter := _noise_rotation(t * 9.0, 0.35 * _shake) * _noise_rotation(t * 0.7 + 40.0, 1.1)
 	var bump := Vector3(0.0, _shake_noise.get_noise_2d(t * 6.0, 300.0) * 0.036 * _shake, 0.0)
 	_camera.global_transform = Transform3D(seat_t.basis * Basis(_cabin_look) * jitter, eye + seat_t.basis * bump)
-	_camera.fov = CABIN_FOV
+	var focus := smoothstep(LOOK_DOWN_END - 0.3, LOOK_DOWN_END + 0.35, t) * (1.0 - smoothstep(TURN_START - 0.1, TURN_START + 0.4, t))
+	_camera.fov = lerpf(CABIN_FOV, REVEAL_FOV, focus)
 
 
 ## Look rotation relative to the seat towards a world direction, limited in

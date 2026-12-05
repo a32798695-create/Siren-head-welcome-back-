@@ -35,8 +35,15 @@ const MODE_CRAWL := 2
 const NO_POINT := Vector3(1.0e9, 0.0, 1.0e9)
 
 # Intro reveal and the opening minute (§9.5).
-const REVEAL_RIGHT := 50.0
-const REVEAL_FORWARD := 40.0
+const REVEAL_RIGHT := 32.0
+const REVEAL_FORWARD := 6.0
+## The reveal spot may move off the base point onto these rings (≤ 10 m)...
+const REVEAL_RINGS: Array[float] = [4.0, 8.0]
+const REVEAL_RING_POINTS := 8
+## ...towards the fewest / most distant trees within this radius.
+const REVEAL_CLEAR_RADIUS := 7.0
+## Steepest ground it poses on for the reveal (normal.y; ≈ 32°).
+const REVEAL_MIN_NORMAL_Y := 0.85
 const EARLY_PHASE_TIME := 45.0
 const EARLY_MIN_DISTANCE := 90.0
 ## Gameplay seconds during which it visibly walks away instead of vanishing.
@@ -247,15 +254,25 @@ func is_hunting() -> bool:
 	return _state == STATE_HUNT or _state == STATE_KILL
 
 
-## World point between the two sirens.
+## World point between the two sirens (kill-cam focus).
 func get_head_position() -> Vector3:
 	if _model != null and is_instance_valid(_model):
 		return _model.get_head_position()
 	return global_position + Vector3(0.0, AISenses.HEAD_HEIGHT, 0.0)
 
 
-## Switches to `state` immediately (cinematics, debugging). Unknown states
-## are ignored; hunt and kill need a living player.
+## World point of the chest (aim point of the intro reveal camera).
+func get_chest_position() -> Vector3:
+	if _model != null and is_instance_valid(_model):
+		return _model.get_chest_position()
+	return global_position + Vector3(0.0, AISenses.CHEST_HEIGHT, 0.0)
+
+
+## Debug/test hook (also usable by cinematics): switches to `state`
+## immediately. force_state(&"hunt") starts a hunt on the player at once
+## (scream, drop to all fours, charge after the 1.2 s wind-up);
+## force_state(&"stalk") picks a hiding spot on the ring around the player.
+## Unknown states are ignored; hunt and kill need a living player.
 func force_state(state: StringName) -> void:
 	if not STATES.has(state):
 		push_warning("SirenHeadAI.force_state: unknown state '%s'" % state)
@@ -412,16 +429,66 @@ func _tick_state(dt: float) -> void:
 
 # --- Intro ---------------------------------------------------------------------------------
 
-## §9.5: stand at spawn + right × 50 + forward × 40, idle, watching the helicopter.
+## §9.5: stand at the reveal point, idle, watching the helicopter. Nothing is
+## perceived in this state (no senses, threat or seen events), so the
+## cutscene camera and the helicopter searchlight do not disturb it.
 func _start_intro() -> void:
 	var spawn: Transform3D = _world.get_spawn_transform()
-	var right: Vector3 = _flat(spawn.basis.x).normalized()
-	var forward: Vector3 = _flat(-spawn.basis.z).normalized()
-	var reveal: Vector3 = spawn.origin + right * REVEAL_RIGHT + forward * REVEAL_FORWARD
-	_motor.teleport(reveal, spawn.origin)
+	_motor.teleport(_reveal_point(spawn), spawn.origin)
 	global_transform = _motor.get_transform()
 	visible = true
 	_change_state(STATE_INTRO)
+
+
+## The clearest standing spot within 10 m of spawn + right × 32 + forward × 6:
+## the base point and two rings of eight (4 m, 8 m) are scored by their trees
+## within 7 m; points in or against a house, on steep ground, outside the play
+## area or touching a trunk are rejected. Deterministic: the same world always
+## gives the same spot, and ties go to the point nearest the base.
+func _reveal_point(spawn: Transform3D) -> Vector3:
+	var right: Vector3 = _flat(spawn.basis.x).normalized()
+	var forward: Vector3 = _flat(-spawn.basis.z).normalized()
+	var base: Vector3 = spawn.origin + right * REVEAL_RIGHT + forward * REVEAL_FORWARD
+	var candidates := PackedVector3Array([base])
+	for ring: float in REVEAL_RINGS:
+		for k in REVEAL_RING_POINTS:
+			var angle: float = TAU * float(k) / float(REVEAL_RING_POINTS)
+			candidates.append(base + right.rotated(Vector3.UP, angle) * ring)
+	var best := NO_POINT
+	var best_score: float = INF
+	for candidate: Vector3 in candidates:
+		var score: float = _reveal_clutter(candidate)
+		if score == INF:
+			continue
+		score += _horizontal_distance(candidate, base) * 0.01
+		if score < best_score:
+			best_score = score
+			best = candidate
+	if best == NO_POINT:
+		return _motor.legalize(base)
+	return _motor.snap(best)
+
+
+## Tree clutter around a candidate reveal spot (lower is clearer): every tree
+## within REVEAL_CLEAR_RADIUS counts, nearer and thicker ones more. INF where
+## Siren Head cannot stand.
+func _reveal_clutter(p: Vector3) -> float:
+	if not _motor.in_bounds(p) or _motor.blocked_by_house(p):
+		return INF
+	var ground: Vector3 = _motor.snap(p)
+	if int(_world.get_house_at(ground + Vector3(0.0, 1.0, 0.0))) >= 0:
+		return INF
+	var normal: Vector3 = _world.get_normal(p.x, p.z)
+	if normal.y < REVEAL_MIN_NORMAL_Y:
+		return INF
+	var clutter: float = 0.0
+	for tree: Vector4 in _world.get_trees_in_radius(ground, REVEAL_CLEAR_RADIUS):
+		var gap: float = Vector2(tree.x - p.x, tree.z - p.z).length() - tree.w
+		if gap < AILocomotion.BODY_RADIUS + 0.4:
+			return INF
+		var near: float = 1.0 - clampf(gap / REVEAL_CLEAR_RADIUS, 0.0, 1.0)
+		clutter += 0.3 + near * near
+	return clutter
 
 
 func _tick_intro(dt: float) -> void:
@@ -475,7 +542,7 @@ func _tick_patrol_early(dt: float) -> void:
 	_motor.move_towards(_target, WALK_SPEED_MAX, dt, WALK_TURN_RATE, WALK_ACCEL, 3.0)
 	_glance_at_player(0.7)
 	if float(Game.elapsed) >= EARLY_WALKAWAY_TIME and _senses.distance < EARLY_MIN_DISTANCE \
-			and not _senses.visible and _clock >= _teleport_ready_at:
+			and _clock >= _teleport_ready_at and _unseen_now():
 		_vanish(EARLY_MIN_DISTANCE + 30.0)
 		_target = _pick_away_point()
 
@@ -491,7 +558,7 @@ func _check_stalk_start() -> bool:
 	if distance <= STALK_APPROACH_DISTANCE:
 		_change_state(STATE_STALK)
 		return true
-	if distance >= STALK_TELEPORT_DISTANCE and _clock >= _teleport_ready_at and not _senses.visible:
+	if distance >= STALK_TELEPORT_DISTANCE and _clock >= _teleport_ready_at and _unseen_now():
 		var player_position: Vector3 = _player_position()
 		if _stalker.pick(_world, _senses, _motor, player_position, STALK_RING_MAX - 3.0, _motor.position, NO_POINT, _rng) \
 				and not _senses.body_visible_at(_stalker.spot):
@@ -566,7 +633,7 @@ func _repick_spot() -> void:
 	var travel: float = _horizontal_distance(_motor.position, _stalker.spot)
 	if travel > 20.0 and _clock >= _teleport_ready_at \
 			and _horizontal_distance(_stalker.spot, center) >= STALK_RING_MIN \
-			and not _senses.visible and not _senses.body_visible_at(_stalker.spot):
+			and _unseen_now() and not _senses.body_visible_at(_stalker.spot):
 		_teleport(_stalker.spot, true)
 
 
@@ -840,7 +907,7 @@ func _tick_retreat(dt: float) -> void:
 	if not _live:
 		return
 	var far_enough: bool = _senses.distance >= _retreat_distance or _state_time >= 25.0
-	if far_enough and _clock >= _teleport_ready_at and not _senses.visible:
+	if far_enough and _clock >= _teleport_ready_at and _unseen_now():
 		_vanish(60.0 if _final_minute() else 110.0)
 		_change_state(STATE_PATROL)
 
@@ -964,6 +1031,19 @@ func _appear_far_away() -> void:
 	visible = true
 
 
+## Teleport gate: no part of Siren Head can be noticed on the player's screen,
+## judged by the last sample and again by this frame's camera (a fast turn
+## between two samples must not catch it vanishing). Also refreshes the camera
+## used by the hidden-destination checks that follow.
+func _unseen_now() -> bool:
+	if _senses.visible:
+		return false
+	if _player == null or not is_instance_valid(_player):
+		return true
+	_senses.refresh_view(_player)
+	return not _senses.body_visible_at(_motor.position)
+
+
 ## Disappears and reappears somewhere unseen at least `min_distance` away.
 func _vanish(min_distance: float) -> void:
 	var point: Vector3 = _stalker.pick_hidden_point(_world, _senses, _motor, _player_position(), min_distance, _rng)
@@ -976,6 +1056,10 @@ func _teleport(point: Vector3, keep_spot: bool) -> void:
 	_teleport_ready_at = _clock + TELEPORT_GAP
 	if not keep_spot:
 		_stalker.clear()
+	# Perceive from the new spot right away (no decisions on stale samples).
+	if _player != null and is_instance_valid(_player) and bool(_player.is_alive()):
+		_sample_senses()
+		_sense_timer = AISenses.INTERVAL
 
 
 func _current_house() -> Dictionary:
@@ -998,6 +1082,7 @@ func _player_position() -> Vector3:
 func _sense(dt: float, has_player: bool) -> void:
 	if not has_player or _state == STATE_DORMANT or _state == STATE_INTRO:
 		return
+	_senses.update_distance(_motor.position, _player.global_position)
 	_sense_timer -= dt
 	if _sense_timer > 0.0:
 		return
@@ -1007,9 +1092,7 @@ func _sense(dt: float, has_player: bool) -> void:
 
 func _sample_senses() -> void:
 	var root: Vector3 = _motor.position
-	var chest: Vector3 = root + Vector3(0.0, AISenses.CHEST_HEIGHT, 0.0)
-	if _model != null and is_instance_valid(_model):
-		chest = _model.get_chest_position()
+	var chest: Vector3 = get_chest_position()
 	var hips: Vector3 = root.lerp(chest, 0.6)
 	_senses.update(get_world_3d().direct_space_state, _player, root, get_head_position(), chest, hips, AISenses.INTERVAL)
 
@@ -1146,8 +1229,8 @@ func _on_gameplay_started() -> void:
 	_pending_intro = false
 	if not _active or not _ensure_world():
 		return
-	if _state == STATE_DORMANT:
-		# The intro was skipped: start far away, out of sight.
+	if _state != STATE_INTRO:
+		# No intro reveal this run (Retry skips it): start far away, out of sight.
 		_appear_far_away()
 	_change_state(STATE_PATROL)
 

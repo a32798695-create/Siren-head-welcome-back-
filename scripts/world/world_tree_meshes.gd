@@ -7,7 +7,9 @@ extends RefCounted
 ## outer edge alternates long branch tips and short notches, so silhouettes are
 ## jagged rather than cone-smooth. The near LOD has inner/mid/outer rings per
 ## whorl; the far LOD keeps the same whorl plan with fewer vertices so the
-## silhouette matches when the MultiMesh cells switch.
+## silhouette matches when the MultiMesh cells switch. A third, very light
+## horizon mesh (a sparse spruce) fills the forest between the preset's tree
+## draw distance and the fog's opaque distance.
 ## All meshes are REFERENCE_HEIGHT tall; instances scale them to 18–30 m.
 ## Vertex data layout: see shaders/world/tree_common.gdshaderinc.
 
@@ -27,6 +29,7 @@ const _SAPLING_SHAPE := {"crown_base": 0.06, "crown_radius": 0.95, "whorls": 6, 
 
 static var _near: Array[ArrayMesh] = []
 static var _far: Array[ArrayMesh] = []
+static var _horizon: ArrayMesh = null
 static var _sapling: ArrayMesh = null
 
 
@@ -40,6 +43,12 @@ static func near_mesh(variant: int) -> ArrayMesh:
 static func far_mesh(variant: int) -> ArrayMesh:
 	_ensure_built()
 	return _far[variant]
+
+
+## Sparse spruce silhouette (~70 triangles) for trees deep in the fog.
+static func horizon_mesh() -> ArrayMesh:
+	_ensure_built()
+	return _horizon
 
 
 ## Small young spruce for the undergrowth (SAPLING_HEIGHT tall).
@@ -66,6 +75,8 @@ static func _ensure_built() -> void:
 			var plan := _plan_conifer(shape, REFERENCE_HEIGHT)
 			_near.append(_build_conifer(plan, shape, REFERENCE_HEIGHT, true))
 			_far.append(_build_conifer(plan, shape, REFERENCE_HEIGHT, false))
+			if v == Variant.SPRUCE:
+				_horizon = _build_horizon(plan, shape)
 	var sapling_plan := _plan_conifer(_SAPLING_SHAPE, SAPLING_HEIGHT)
 	_sapling = _build_conifer(sapling_plan, _SAPLING_SHAPE, SAPLING_HEIGHT, true)
 
@@ -166,6 +177,24 @@ static func _build_conifer(plan: Dictionary, shape: Dictionary, height: float, n
 	var top := _trunk_center(plan, height * 0.93)
 	mb.color = Color(0.9, 0.9, 0.5, 1.0)
 	mb.add_tube(PackedVector3Array([top, top + Vector3(0.0, height * 0.075, 0.0)]), PackedFloat32Array([0.28 * scale, 0.01]), 5 if near else 4)
+	return mb.commit()
+
+
+## Horizon LOD: a four-sided trunk up to the crown and every third whorl
+## (widened to keep the crown's mass) with five tips each; no leader.
+static func _build_horizon(plan: Dictionary, shape: Dictionary) -> ArrayMesh:
+	var mb := WorldMeshBuilder.new()
+	var base_radius := float(shape["trunk_radius"])
+	var crown_y := float(shape["crown_base"]) * REFERENCE_HEIGHT
+	mb.color = Color(1.0, 0.55, 0.0, 0.0)
+	mb.add_tube(PackedVector3Array([_trunk_center(plan, 0.0) - Vector3(0.0, 0.15, 0.0), _trunk_center(plan, crown_y)]),
+			PackedFloat32Array([_trunk_radius_at(base_radius, REFERENCE_HEIGHT, 0.0), _trunk_radius_at(base_radius, REFERENCE_HEIGHT, crown_y)]), 4)
+	var index := 0
+	for whorl: Dictionary in plan["whorls"]:
+		index += 1
+		if bool(whorl["skip"]) or (index % 3 != 1 and float(whorl["t"]) < 0.9):
+			continue
+		_add_whorl(mb, _trunk_center(plan, float(whorl["y"])), float(whorl["radius"]) * 1.18, whorl, 5, false)
 	return mb.commit()
 
 

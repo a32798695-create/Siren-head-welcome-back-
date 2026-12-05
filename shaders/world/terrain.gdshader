@@ -13,17 +13,18 @@ uniform sampler2D noise_detail : hint_default_white, repeat_enable, filter_linea
 uniform sampler2D noise_cells : hint_default_white, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_normal : hint_normal, repeat_enable, filter_linear_mipmap;
 
-uniform vec3 soil_color : source_color = vec3(0.085, 0.066, 0.052);
-uniform vec3 needle_color : source_color = vec3(0.19, 0.125, 0.075);
-uniform vec3 needle_grey : source_color = vec3(0.15, 0.135, 0.115);
-uniform vec3 moss_color : source_color = vec3(0.075, 0.105, 0.045);
-uniform vec3 litter_color : source_color = vec3(0.27, 0.205, 0.14);
-uniform vec3 road_color : source_color = vec3(0.25, 0.215, 0.18);
-uniform vec3 rut_color : source_color = vec3(0.14, 0.115, 0.095);
-uniform vec3 gravel_color : source_color = vec3(0.40, 0.385, 0.36);
-uniform vec3 mud_color : source_color = vec3(0.065, 0.055, 0.045);
+uniform vec3 soil_color : source_color = vec3(0.125, 0.098, 0.077);
+uniform vec3 needle_color : source_color = vec3(0.27, 0.18, 0.11);
+uniform vec3 needle_grey : source_color = vec3(0.22, 0.2, 0.17);
+uniform vec3 moss_color : source_color = vec3(0.11, 0.155, 0.068);
+uniform vec3 litter_color : source_color = vec3(0.36, 0.275, 0.19);
+uniform vec3 road_color : source_color = vec3(0.33, 0.285, 0.24);
+uniform vec3 rut_color : source_color = vec3(0.2, 0.165, 0.135);
+uniform vec3 gravel_color : source_color = vec3(0.46, 0.44, 0.41);
+uniform vec3 mud_color : source_color = vec3(0.095, 0.08, 0.066);
 uniform vec3 puddle_tint : source_color = vec3(0.012, 0.013, 0.016);
-uniform vec3 sky_reflection : source_color = vec3(0.05, 0.065, 0.095);
+// Misty horizon reflected by puddles (the fog colour).
+uniform vec3 sky_reflection : source_color = vec3(0.16, 0.19, 0.235);
 uniform float road_half_width = 2.8;
 uniform float bump_strength = 0.55;
 
@@ -91,12 +92,12 @@ void fragment() {
 
 	float puddle_n = texture(noise_detail, vec2(along * 0.043, lat * 0.11) + vec2(0.37, 0.13)).r;
 	float puddle_field = puddle_n + rut * 0.2 + ditch * 0.16 - crown_strip * 0.25 - (1.0 - max(road_mask, ditch)) * 0.6;
-	float puddle = smoothstep(0.72, 0.76, puddle_field);
-	float wet = smoothstep(0.6, 0.72, puddle_field);
+	float puddle = smoothstep(0.76, 0.79, puddle_field);
+	float wet = smoothstep(0.64, 0.76, puddle_field);
 	base_col = mix(base_col, base_col * 0.55, wet);
 	base_col = mix(base_col, puddle_tint, puddle);
 	rough = mix(rough, 0.35, wet);
-	rough = mix(rough, 0.04, puddle);
+	rough = mix(rough, 0.1, puddle * puddle);
 
 	// --- Normal: noise bumps + rut walls, flattened by water ------------------------
 	vec3 nm1 = texture(noise_normal, p * 0.47).rgb * 2.0 - 1.0;
@@ -105,12 +106,12 @@ void fragment() {
 	float rut_side = sign(lat) * sign(d - 0.88);
 	float rut_wall = (1.0 - smoothstep(0.05, 0.34, rut_dist)) * smoothstep(0.0, 0.1, rut_dist) * road_mask;
 	vec3 wn = v_world_normal + vec3(slope.x, 0.0, slope.y) + vec3(axis.x, 0.0, axis.y) * rut_side * rut_wall * 0.35;
-	wn = normalize(mix(wn, v_world_normal, puddle));
+	wn = normalize(mix(wn, v_world_normal, smoothstep(0.0, 0.5, puddle)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
 	ALBEDO = base_col;
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.35, 0.7, wet);
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	EMISSION = sky_reflection * fresnel * puddle * 0.6;
+	EMISSION = sky_reflection * fresnel * puddle * 0.8;
 }
