@@ -18,12 +18,12 @@ watching you from the trees.
 * **Hunger.** Starts at 50/100 and drops by 1 every 10 seconds, 20 % faster
   while sprinting. At 0 you lose health quickly and die.
 * **Food.** Apples (+25), canned beans (+35) and military rations (+40) lie in
-  the abandoned houses (flickering lights, open doors). You can carry four
+  the abandoned houses (flickering lights, doors that creak open). You can carry four
   items. Eating plays a first-person eating animation and makes a little noise.
 * **Stamina.** Sprinting drains stamina; when you are exhausted you have to
   recover before you can run again.
-* **Siren Head.** It stalks you at 25–50 m, hides behind trees and watches
-  you when you are not looking. It patrols with heavy, ground-shaking
+* **Siren Head.** It stalks you at 25–50 m, hides behind trees and stands
+  watching you from the fog. It patrols with heavy, ground-shaking
   footsteps. Noise (sprinting, doors, eating) draws its attention, and the
   longer you survive the more aggressive it gets. When it hunts, it drops onto
   all fours and crawls after you like a spider.
@@ -71,7 +71,7 @@ Everything is saved to `user://settings.cfg`.
 
 1. Install **Godot 4.7** (standard build, not .NET).
 2. Open the folder in the Godot project manager (Import → `project.godot`).
-3. Press **F5**. The first launch synthesises all 40 sounds and the music
+3. Press **F5**. The first launch synthesises all 40 sounds and music tracks
    on background threads (about 3 seconds on a desktop, longer on a phone,
    with a progress bar on the boot screen) and caches them in
    `user://audio_cache/`, so later launches start almost instantly.
