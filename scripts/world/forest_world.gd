@@ -12,9 +12,10 @@ extends Node3D
 ## are applied live on Events.graphics_settings_changed.
 ##
 ## The intro reveal (docs §9.5) is staged here too: a small glade at
-## spawn + right * 50 + forward * 40 with a lane thinned through the trees
-## towards the passing helicopter, and the moon hung just right of that line
-## of sight so the figure stands in front of the brightest mist.
+## spawn + right * 32 + forward * 6 (where the AI picks the clearest spot)
+## with a lane free of trunks towards the cabin camera, whose line of sight
+## runs below the canopy tops, and the moon hung just right of that line of
+## sight so the figure stands in front of the brightest mist.
 ##
 ## is_generated is true when _ready() returns; generation_finished is emitted
 ## deferred (end of the same frame) so parents can still connect to it from
@@ -30,14 +31,16 @@ const CLEARING_RADIUS := 16.0
 const PATROL_COUNT := 24
 const EDGE_BAND := 234.0
 const MOON_ELEVATION := 24.0
-## Intro reveal point relative to the spawn (docs §9.5) and the helicopter's
-## mean position behind the spawn while the figure is glimpsed.
-const REVEAL_RIGHT := 50.0
-const REVEAL_FORWARD := 40.0
-const REVEAL_VIEW_BACK := 30.0
-const REVEAL_GLADE_RADIUS := 9.0
-const REVEAL_LANE_LENGTH := 46.0
-const REVEAL_LANE_HALF_WIDTH := 4.0
+## Intro reveal base point relative to the spawn (docs §9.5) and the cabin
+## camera's mean position (behind and left of the spawn, ~33 m up) while the
+## figure is glimpsed.
+const REVEAL_RIGHT := 32.0
+const REVEAL_FORWARD := 6.0
+const REVEAL_VIEW_BACK := 23.5
+const REVEAL_VIEW_LEFT := 10.0
+const REVEAL_GLADE_RADIUS := 6.5
+const REVEAL_LANE_LENGTH := 26.0
+const REVEAL_LANE_HALF_WIDTH := 3.5
 ## Degrees right of the helicopter-to-reveal direction where the moon hangs.
 const MOON_REVEAL_OFFSET := 8.0
 ## Camera heights above the terrain (m) over which the fog blends from the
@@ -415,12 +418,14 @@ func _choose_spawn(plans: Array[Dictionary], rng: RandomNumberGenerator) -> int:
 	return best_house
 
 
-## Glade around the intro reveal point plus a lane without trees from it
-## towards the helicopter, whose line of sight runs below the canopy tops.
+## Glade around the intro reveal point plus a lane without trunks from it
+## towards the cabin camera (the last stretch, where the line of sight runs
+## below the canopy tops).
 func _mark_reveal() -> void:
 	var forward := -_spawn.basis.z
-	var reveal := _spawn.origin + _spawn.basis.x * REVEAL_RIGHT + forward * REVEAL_FORWARD
-	var viewer := _spawn.origin - forward * REVEAL_VIEW_BACK
+	var right := _spawn.basis.x
+	var reveal := _spawn.origin + right * REVEAL_RIGHT + forward * REVEAL_FORWARD
+	var viewer := _spawn.origin - forward * REVEAL_VIEW_BACK - right * REVEAL_VIEW_LEFT
 	var r := Vector2(reveal.x, reveal.z)
 	var toward := (Vector2(viewer.x, viewer.z) - r).normalized()
 	_mask.mark_circle(r, REVEAL_GLADE_RADIUS, WorldPlacementMask.CLEARING)
@@ -431,7 +436,7 @@ func _mark_reveal() -> void:
 ## of the line from the helicopter to the reveal point.
 func _moon_azimuth() -> float:
 	var forward := -_spawn.basis.z
-	var to_reveal := _spawn.basis.x * REVEAL_RIGHT + forward * (REVEAL_FORWARD + REVEAL_VIEW_BACK)
+	var to_reveal := _spawn.basis.x * (REVEAL_RIGHT + REVEAL_VIEW_LEFT) + forward * (REVEAL_FORWARD + REVEAL_VIEW_BACK)
 	return rad_to_deg(atan2(to_reveal.x, -to_reveal.z)) + MOON_REVEAL_OFFSET
 
 

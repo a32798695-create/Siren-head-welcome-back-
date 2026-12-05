@@ -80,7 +80,10 @@ void fragment() {
 		nmap = texture(noise_normal, g * vec2(1.5, 1.0)).rgb;
 		nmap_depth = 0.28;
 		if (v_material > 0.12 && v_material < 0.28) {
-			float peel = texture(noise_detail, uv * 0.9 + rnd * 4.3).r + texture(noise_cells, uv * 2.6).r * 0.25;
+			// Sampled in house space so flaking patches run across neighbouring
+			// boards instead of changing board by board.
+			vec2 wp = vec2(v_local.x + v_local.z, v_local.y);
+			float peel = texture(noise_detail, wp * 0.33).r + texture(noise_cells, wp * 1.2).r * 0.25;
 			// Paint survives indoors; outside it is chalky and has flaked off
 			// in patches.
 			float keep = smoothstep(0.36, 0.46, peel + 0.22 - exposure * 0.18);

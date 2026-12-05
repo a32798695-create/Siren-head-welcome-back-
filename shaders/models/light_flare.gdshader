@@ -13,7 +13,7 @@ uniform float intensity : hint_range(0.0, 2.0) = 0.0;
 // Angle from the beam axis (degrees) inside which the glare appears.
 uniform float cone_degrees : hint_range(1.0, 60.0) = 18.0;
 // Size across, in radians of view, at full glare.
-uniform float angular_size : hint_range(0.01, 0.5) = 0.11;
+uniform float angular_size : hint_range(0.01, 0.5) = 0.07;
 uniform float min_size = 0.6;
 // Metres the quad is moved towards the camera.
 uniform float pull = 0.45;

@@ -13,15 +13,15 @@ uniform sampler2D noise_detail : hint_default_white, repeat_enable, filter_linea
 uniform sampler2D noise_cells : hint_default_white, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_normal : hint_normal, repeat_enable, filter_linear_mipmap;
 
-uniform vec3 soil_color : source_color = vec3(0.125, 0.098, 0.077);
-uniform vec3 needle_color : source_color = vec3(0.27, 0.18, 0.11);
-uniform vec3 needle_grey : source_color = vec3(0.22, 0.2, 0.17);
-uniform vec3 moss_color : source_color = vec3(0.11, 0.155, 0.068);
-uniform vec3 litter_color : source_color = vec3(0.36, 0.275, 0.19);
-uniform vec3 road_color : source_color = vec3(0.33, 0.285, 0.24);
-uniform vec3 rut_color : source_color = vec3(0.2, 0.165, 0.135);
-uniform vec3 gravel_color : source_color = vec3(0.46, 0.44, 0.41);
-uniform vec3 mud_color : source_color = vec3(0.095, 0.08, 0.066);
+uniform vec3 soil_color : source_color = vec3(0.17, 0.135, 0.105);
+uniform vec3 needle_color : source_color = vec3(0.36, 0.26, 0.17);
+uniform vec3 needle_grey : source_color = vec3(0.3, 0.28, 0.24);
+uniform vec3 moss_color : source_color = vec3(0.15, 0.2, 0.09);
+uniform vec3 litter_color : source_color = vec3(0.45, 0.35, 0.25);
+uniform vec3 road_color : source_color = vec3(0.42, 0.37, 0.31);
+uniform vec3 rut_color : source_color = vec3(0.27, 0.22, 0.18);
+uniform vec3 gravel_color : source_color = vec3(0.52, 0.5, 0.47);
+uniform vec3 mud_color : source_color = vec3(0.13, 0.11, 0.09);
 uniform vec3 puddle_tint : source_color = vec3(0.012, 0.013, 0.016);
 // Misty horizon reflected by puddles (the fog colour).
 uniform vec3 sky_reflection : source_color = vec3(0.16, 0.19, 0.235);

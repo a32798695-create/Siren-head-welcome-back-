@@ -107,6 +107,10 @@ const THREAT_SEEN := 0.7
 const THREAT_STALK := 0.45
 const THREAT_NEAR := 0.25
 const THREAT_FAR := 0.05
+## Ceiling while it is only walking away in the opening (no hunting before
+## EARLY_PHASE_TIME): seeing it there must not bring in the chase music, which
+## Audio starts layering in at 0.55.
+const THREAT_EARLY_MAX := 0.5
 
 enum HuntPhase { WINDUP, CHASE, BESIEGE }
 
@@ -1189,7 +1193,7 @@ func _threat_target() -> float:
 	if _state == STATE_HUNT or _state == STATE_KILL:
 		return THREAT_HUNT
 	if _senses.seen:
-		return THREAT_SEEN
+		return minf(THREAT_SEEN, THREAT_EARLY_MAX) if _early_phase() else THREAT_SEEN
 	var distance: float = _senses.distance
 	if (_state == STATE_STALK or _state == STATE_INVESTIGATE or _state == STATE_SEARCH) and distance < STALK_RING_MAX:
 		return THREAT_STALK

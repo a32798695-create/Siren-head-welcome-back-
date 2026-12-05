@@ -6,14 +6,13 @@ extends Node3D
 ## A military helicopter (M1 HelicopterModel) comes in over the treetops from
 ## the direction the player is looking (out of the door they hide behind when
 ## indoors), flares and hovers above the canopy next to them with its
-## searchlight on them. The player's view is drawn up to it, the rotor wash
+## searchlight (HelicopterModel.aim_searchlight) on them. The player's view is drawn up to it, the rotor wash
 ## swells and shakes the camera, the `victory` swell plays and the picture
 ## burns out to white; `finished` then hands over to the victory screen.
 
 signal finished
 
 const HELICOPTER_SCENE := "res://scenes/models/helicopter.tscn"
-const BEAM_SHADER := preload("res://shaders/ui/searchlight_beam.gdshader")
 
 const APPROACH_TIME := 8.0
 const APPROACH_DISTANCE := 240.0
@@ -24,24 +23,16 @@ const APPROACH_SWING := 45.0
 const HOVER_ALTITUDE := 36.0
 const HOVER_OFFSET := 28.0
 const SEARCHLIGHT_ON_TIME := 4.6
-const SEARCHLIGHT_FADE := 1.4
 const SWELL_TIME := 6.6
 const VICTORY_TIME := 7.4
 const WHITE_START := 10.8
 const WHITE_TIME := 2.6
 const WASH_INTERVAL := 0.9
-const BEAM_HALF_ANGLE := deg_to_rad(8.0)
-const LIGHT_ENERGY := 14.0
-## Searchlight lamp under the nose, in the helicopter's local space.
-const LAMP_OFFSET := Vector3(0.0, -0.45, -3.1)
 
 var _world = null
 var _player: Player = null
 var _heli = null
 var _rotor_sound = null
-var _light: SpotLight3D
-var _beam: MeshInstance3D
-var _beam_material: ShaderMaterial
 var _white: ColorRect
 
 var _time: float = 0.0
@@ -49,7 +40,6 @@ var _start: Vector3
 var _control: Vector3
 var _hover: Vector3
 var _approach_dir: Vector3
-var _searchlight: float = 0.0
 var _wash_timer: float = 0.0
 var _searchlight_started: bool = false
 var _swell_started: bool = false
@@ -64,7 +54,6 @@ func play(world, player: Player) -> void:
 	_player.set_control_enabled(false)
 	_plan_flight()
 	_spawn_helicopter()
-	_build_searchlight()
 	_build_white_out()
 	Audio.stop_music(3.0)
 	set_process(true)
@@ -77,7 +66,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_fly()
-	_update_searchlight(delta)
+	_update_searchlight()
 	_update_player_view()
 	_update_cues(delta)
 
@@ -123,37 +112,9 @@ func _spawn_helicopter() -> void:
 	_heli.set_rotor_speed(5.5)
 	_heli.set_cabin_light(0.6)
 	_heli.set_searchlight(false)
+	# Indoors the beam falls through the door and windows: let it cast shadows.
+	_heli.set_searchlight_shadows(_player.is_indoors())
 	_rotor_sound = Audio.create_3d_emitter(&"heli_rotor_loop", _heli, true, 2.0, 600.0)
-
-
-func _build_searchlight() -> void:
-	_light = SpotLight3D.new()
-	_light.light_color = Color(0.86, 0.92, 1.0)
-	_light.light_energy = 0.0
-	_light.light_specular = 0.25
-	_light.spot_angle = rad_to_deg(BEAM_HALF_ANGLE) + 1.5
-	_light.spot_angle_attenuation = 0.7
-	_light.spot_attenuation = 0.35
-	_light.shadow_enabled = _player.is_indoors()
-	_light.visible = false
-	add_child(_light)
-
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.035
-	cone.bottom_radius = 1.0
-	cone.height = 1.0
-	cone.radial_segments = 24
-	cone.rings = 6
-	cone.cap_top = false
-	cone.cap_bottom = false
-	_beam_material = ShaderMaterial.new()
-	_beam_material.shader = BEAM_SHADER
-	_beam = MeshInstance3D.new()
-	_beam.mesh = cone
-	_beam.material_override = _beam_material
-	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_beam.visible = false
-	add_child(_beam)
 
 
 func _build_white_out() -> void:
@@ -204,34 +165,16 @@ func _heading_basis(from: Vector3, to: Vector3, face_player: float) -> Basis:
 
 # --- Searchlight & view ------------------------------------------------------------------------
 
-func _update_searchlight(delta: float) -> void:
+## Switches the helicopter's searchlight on as it arrives and keeps it on the
+## player (the model aims the lamp, light and haze beam and scales its power).
+func _update_searchlight() -> void:
 	if not is_instance_valid(_heli):
 		return
 	if _time >= SEARCHLIGHT_ON_TIME and not _searchlight_started:
 		_searchlight_started = true
 		_heli.set_searchlight(true)
-		_light.visible = true
-		_beam.visible = true
-	if not _searchlight_started:
-		return
-	_searchlight = minf(1.0, _searchlight + delta / SEARCHLIGHT_FADE)
-	var lamp: Vector3 = _heli.global_transform * LAMP_OFFSET
-	var target := _player.global_position + Vector3.UP * 1.1
-	var to_target := target - lamp
-	var distance := maxf(to_target.length(), 1.0)
-	var dir := to_target / distance
-	var up_hint := Vector3.UP if absf(dir.y) < 0.98 else _approach_dir
-	_light.global_transform = Transform3D(Basis.looking_at(dir, up_hint), lamp)
-	_light.spot_range = distance * 1.35 + 8.0
-	_light.light_energy = LIGHT_ENERGY * _searchlight
-
-	var length := distance * 1.08
-	var radius := length * tan(BEAM_HALF_ANGLE)
-	var axis := -dir
-	var side := axis.cross(up_hint).normalized()
-	var depth := side.cross(axis).normalized()
-	_beam.global_transform = Transform3D(Basis(side * radius, axis * length, depth * radius), lamp + dir * length * 0.5)
-	_beam_material.set_shader_parameter("intensity", _searchlight)
+	if _searchlight_started:
+		_heli.aim_searchlight(_player.global_position + Vector3.UP * 1.1)
 
 
 func _update_player_view() -> void:

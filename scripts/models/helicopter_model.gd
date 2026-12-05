@@ -348,7 +348,7 @@ func _update_search_power() -> void:
 	var t := _search_clock
 	var power := smoothstep(0.0, _SEARCH_WARMUP, t)
 	if t < 0.22:
-		power *= 0.35 + 0.65 * step(0.5, fract(t * 23.0))
+		power *= 0.35 + (0.65 if fposmod(t * 23.0, 1.0) >= 0.5 else 0.0)
 	_searchlight.light_energy = _search_energy * power
 	_search_beam_material.set_shader_parameter(&"intensity", power)
 	_search_flare_material.set_shader_parameter(&"intensity", power)

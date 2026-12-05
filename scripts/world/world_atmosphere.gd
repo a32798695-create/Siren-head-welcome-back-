@@ -33,7 +33,7 @@ const OPAQUE_FRACTION := 0.92
 @export var aerial_fog_begin := 25.0
 @export var aerial_fog_end := 158.0
 @export var aerial_fog_curve := 1.0
-@export var ambient_energy := 1.5
+@export var ambient_energy := 2.0
 @export var moon_energy := 0.42
 @export var exposure := 1.3
 

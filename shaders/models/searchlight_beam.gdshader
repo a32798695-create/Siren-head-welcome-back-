@@ -18,20 +18,40 @@ uniform vec3 beam_color : source_color = vec3(0.8, 0.87, 1.0);
 // Overall power, 0 = off (animated by the model while the lamp warms up).
 uniform float intensity : hint_range(0.0, 2.0) = 0.0;
 // Haze density: the beam's brightness seen from the side.
-uniform float density : hint_range(0.0, 8.0) = 1.5;
+uniform float density : hint_range(0.0, 8.0) = 1.3;
 // Distance (m) over which the beam builds up in front of the lens.
 uniform float lamp_softness : hint_range(0.05, 4.0) = 0.7;
 // Henyey-Greenstein forward scattering mixed with isotropic haze: looking up
-// the beam into the lamp is much brighter than seeing it from the side.
-uniform float anisotropy : hint_range(0.0, 0.9) = 0.6;
-uniform float forward_mix : hint_range(0.0, 1.0) = 0.45;
-// Fraction of the length where the fade towards the far end starts.
-uniform float fade_start : hint_range(0.0, 1.0) = 0.45;
+// the beam into the lamp is brighter than seeing it from the side.
+uniform float anisotropy : hint_range(0.0, 0.9) = 0.5;
+uniform float forward_mix : hint_range(0.0, 1.0) = 0.3;
+// Fraction of the length after which the haze thins out linearly to nothing
+// at the far end (the beam's target sits at about 0.93).
+uniform float fade_start : hint_range(0.0, 1.0) = 0.78;
 // Slowly drifting mist: depth of the density variation.
 uniform float mist_amount : hint_range(0.0, 1.0) = 0.4;
-uniform float max_brightness : hint_range(0.1, 4.0) = 1.4;
+// Brightness the beam saturates towards (soft knee).
+uniform float max_brightness : hint_range(0.1, 4.0) = 0.95;
 
 varying vec3 v_world;
+
+// Haze density along the beam: 1 / (h + softness), thinning linearly to 0
+// between hf and len.
+float haze(float h, float hf, float len) {
+	float d = 1.0 / (h + lamp_softness);
+	return h <= hf ? d : d * clamp((len - h) / max(len - hf, 0.001), 0.0, 1.0);
+}
+
+// Integral of haze() from 0 to h.
+float haze_integral(float h, float hf, float len) {
+	float sft = lamp_softness;
+	float a = log((min(h, hf) + sft) / sft);
+	if (h > hf) {
+		float he = min(h, len);
+		a += ((len + sft) * log((he + sft) / (hf + sft)) - (he - hf)) / max(len - hf, 0.001);
+	}
+	return a;
+}
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -102,24 +122,26 @@ void fragment() {
 		discard;
 	}
 
-	// Scattered light along the chord with density 1 / (h + softness): the
-	// beam keeps an even brightness along its length when seen from the side.
+	// Scattered light along the chord (analytic integral of the haze density;
+	// the beam keeps an even brightness along its length seen from the side and
+	// thins out softly at the far end).
+	float hf = fade_start * len;
 	float h0 = cv + s0 * dv;
 	float h1 = cv + s1 * dv;
 	float integral;
-	if (abs(dv) > 1e-4) {
-		integral = log((h1 + lamp_softness) / (h0 + lamp_softness)) / dv;
+	if (abs(dv) > 1e-3) {
+		integral = (haze_integral(h1, hf, len) - haze_integral(h0, hf, len)) / dv;
 	} else {
-		integral = (s1 - s0) / (cv + lamp_softness);
+		integral = (s1 - s0) * haze(0.5 * (h0 + h1), hf, len);
 	}
 
-	// Brighter core, far fade and drifting mist, taken at the chord's middle.
+	// Brighter core and soft edges (by how far the chord's middle is from the
+	// axis), and drifting mist.
 	float sm = 0.5 * (s0 + s1);
 	vec3 pm = co + w * sm;
 	float hm = max(dot(pm, axis), 0.001);
 	float b = clamp(length(pm - axis * hm) / (hm * tan_a), 0.0, 1.0);
-	float radial = 1.0 - 0.55 * b * b;
-	float fade = 1.0 - smoothstep(fade_start, 1.0, hm / len);
+	float radial = pow(max(1.0 - b * b, 0.0), 1.3);
 	vec3 pw = apex + pm;
 	float drift = sin(dot(pw, vec3(0.23, 0.11, 0.17)) + TIME * 0.5) * sin(dot(pw, vec3(-0.13, 0.21, 0.07)) - TIME * 0.37);
 	float bands = 0.88 + 0.12 * sin(hm * 0.45 - TIME * 1.3);
@@ -131,6 +153,6 @@ void fragment() {
 
 	bool inside = cv > 0.0 && cv < len && qc > 0.0;
 	float weight = inside ? 1.0 : 0.5;
-	float v = density * integral * radial * fade * mist * phase * weight * intensity;
-	ALBEDO = beam_color * min(v, max_brightness);
+	float v = density * integral * radial * mist * phase * weight;
+	ALBEDO = beam_color * (max_brightness * (1.0 - exp(-v / max_brightness)) * intensity);
 }

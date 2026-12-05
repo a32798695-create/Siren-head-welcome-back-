@@ -452,8 +452,8 @@ static func _commit_all(mesh: ArrayMesh, surfaces: Dictionary) -> void:
 
 
 ## Outer skin, cowling, intakes and exhausts into [param s]; the padded cabin
-## lining and the cockpit tub into [param c].
-static func _fuselage(s: Dictionary, c: Dictionary) -> void:
+## lining and the cockpit tub into [param cabin].
+static func _fuselage(s: Dictionary, cabin: Dictionary) -> void:
 	var table := _table(&"hull", _HULL)
 	var zs := PackedFloat32Array(_HULL_ROWS)
 	var hull := _shell(table, zs, Vector3.ZERO)
@@ -475,12 +475,12 @@ static func _fuselage(s: Dictionary, c: Dictionary) -> void:
 	var lining := _shell(table, cabin_rows, Vector3(0.1, 0.15, 0.05))
 	lining.colors.fill(Color(0.9, 0.0, 0.0))
 	lining.bake_concavity(0.5, 3.0)
-	lining.emit(c[&"heli_interior"], true)
+	lining.emit(cabin[&"heli_interior"], true)
 	var cockpit_rows := PackedFloat32Array([-6.0, -5.92, -5.75, -5.55, -5.3, -5.05, -4.75, -4.45, -4.15,
 		-3.85, -3.55, CABIN_Z0])
 	var tub := _shell(table, cockpit_rows, Vector3(0.07, 0.08, 0.06))
 	tub.colors.fill(Color(0.6, 0.0, 0.0))
-	tub.emit(c[&"heli_dark"], true)
+	tub.emit(cabin[&"heli_dark"], true)
 	# Engine cowling on the roof, with intakes and exhausts.
 	var cowl := _loft(_table(&"cowl", _COWL), PackedFloat32Array(_COWL_ROWS), _columns(24, PackedFloat32Array()))
 	cowl.emit(s[&"heli_hull"])
