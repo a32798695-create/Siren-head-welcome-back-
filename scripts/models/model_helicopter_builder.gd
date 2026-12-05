@@ -248,18 +248,22 @@ static func build_search_lens() -> ArrayMesh:
 
 ## Unit cone for the searchlight's haze beam: apex at the origin, opening
 ## along -Z to radius 1 at z = -1 (a polygon circumscribing that circle),
-## open at both ends. The shader derives the real cone from the node's scale.
+## closed by a cap there, faces outwards. The shader derives the real cone
+## from the node's scale and draws each view ray once, on the wall it enters
+## by (or leaves by, from inside the beam).
 static func build_beam_cone() -> ArrayMesh:
 	var s := ModelSurface.new()
 	var cols := 16
-	var grid := ModelGrid.new(2, cols, true)
+	var grid := ModelGrid.new(3, cols, true)
 	var rr := 1.0 / cos(PI / float(cols))
 	for c in cols:
 		var th := TAU * float(c) / float(cols)
 		grid.positions[grid.index(0, c)] = Vector3.ZERO
 		grid.positions[grid.index(1, c)] = Vector3(sin(th) * rr, cos(th) * rr, -1.0)
+		grid.positions[grid.index(2, c)] = Vector3(0.0, 0.0, -1.0)
 	grid.row_v[0] = 0.0
-	grid.row_v[1] = 1.0
+	grid.row_v[1] = 0.5
+	grid.row_v[2] = 1.0
 	grid.emit(s)
 	var mesh := ArrayMesh.new()
 	s.commit(mesh, ModelMaterials.get_material(&"search_beam"), "beam")

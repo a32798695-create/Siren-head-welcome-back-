@@ -22,6 +22,11 @@ enum Mode { IDLE, WALK, CRAWL }
 const HEIGHT := 12.0
 
 const _BLEND_TIME := 0.8
+# A root move per frame beyond _JUMP_DISTANCE + _JUMP_SPEED * dt (faster than
+# any gait), or a turn beyond _JUMP_TURN radians, is a jump: both feet re-plant.
+const _JUMP_DISTANCE := 2.0
+const _JUMP_SPEED := 30.0
+const _JUMP_TURN := 1.6
 const _SCREAM_ATTACK := 0.25
 const _SCREAM_RELEASE := 0.45
 const _GRAB_TIME := 1.4
@@ -75,7 +80,6 @@ var _vel := Vector3.ZERO
 var _yaw_rate := 0.0
 var _prev_origin := Vector3.ZERO
 var _prev_basis := Basis.IDENTITY
-var _has_prev := false
 
 var _look_target := Vector3.ZERO
 var _look_weight_target := 0.0
@@ -352,7 +356,10 @@ func _reset_limbs() -> void:
 		limb.plant_basis = global_transform.basis
 		limb.lift_basis = global_transform.basis
 		_limbs.append(limb)
-	_has_prev = false
+	# A later jump of the root (even before the first frame, e.g. the menu
+	# placing it right after it was added) is measured from here.
+	_prev_origin = global_transform.origin
+	_prev_basis = global_transform.basis
 	_neck_tracked = false
 
 
@@ -372,22 +379,23 @@ func _process(delta: float) -> void:
 
 func _update_motion(dt: float) -> void:
 	var xf := global_transform
-	if _has_prev:
-		var moved := xf.origin - _prev_origin
-		if moved.length() > 8.0:
-			# Teleported (e.g. placed at a reveal point): re-plant everything.
-			_reset_limbs()
-			_vel = Vector3.ZERO
-		else:
-			var k := 1.0 - exp(-dt * 6.0)
-			_vel = _vel.lerp(moved / dt, k)
-			var f0 := -_prev_basis.z
-			var f1 := -xf.basis.z
-			var yaw_delta := atan2(f0.cross(f1).y, f0.dot(f1))
-			_yaw_rate = lerpf(_yaw_rate, yaw_delta / dt, k)
+	var moved := xf.origin - _prev_origin
+	var f0 := -_prev_basis.z
+	var f1 := -xf.basis.z
+	var yaw_delta := atan2(f0.cross(f1).y, f0.dot(f1))
+	if moved.length() > _JUMP_DISTANCE + _JUMP_SPEED * dt or absf(yaw_delta) > _JUMP_TURN:
+		# The root jumped (placed in the menu, at a reveal point, a hidden
+		# relocation): stand on both feet at the new place at once instead of
+		# stepping over from the old one.
+		_reset_limbs()
+		_vel = Vector3.ZERO
+		_yaw_rate = 0.0
+	else:
+		var k := 1.0 - exp(-dt * 6.0)
+		_vel = _vel.lerp(moved / dt, k)
+		_yaw_rate = lerpf(_yaw_rate, yaw_delta / dt, k)
 	_prev_origin = xf.origin
 	_prev_basis = xf.basis
-	_has_prev = true
 
 
 func _update_states(dt: float) -> void:

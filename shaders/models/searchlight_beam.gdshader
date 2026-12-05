@@ -7,50 +7,69 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // inside the beam looking up at the lamp. No depth or screen texture reads
 // (GL Compatibility).
 //
-// Mesh: an open cone with its apex at the origin opening along -Z, radius 1 at
-// z = -1 (a polygon circumscribing that circle). The node scales it to
+// Mesh: a closed cone with its apex at the origin opening along -Z, radius 1 at
+// z = -1 (a capped polygon circumscribing that circle). The node scales it to
 // (radius, radius, length), so the beam's apex, axis, length and half-angle
-// all come from MODEL_MATRIX. Both walls are drawn: seen from outside the cone
-// each wall adds half of its ray's scattered light; from inside, the one wall
-// a ray leaves through adds all of it.
+// all come from MODEL_MATRIX. Every view ray adds its scattered light once, at
+// the wall where it enters the beam (or, with the camera inside the beam, where
+// it leaves it): where the ground or anything else stands in front of that
+// point the ray's light is hidden, so the cut where the cone passes into the
+// ground or ends adds no edge of its own.
+//
+// The haze is lit with the lamp's inverse-square falloff (softened at the
+// lens): the beam is brightest near the lamp, thins out with distance and has
+// faded away completely well before its far end. Seen from inside the beam the
+// lamp is a small bright core with a soft halo.
 
 uniform vec3 beam_color : source_color = vec3(0.8, 0.87, 1.0);
 // Overall power, 0 = off (animated by the model while the lamp warms up).
 uniform float intensity : hint_range(0.0, 2.0) = 0.0;
 // Haze density: the beam's brightness seen from the side.
-uniform float density : hint_range(0.0, 8.0) = 1.3;
+uniform float density : hint_range(0.0, 8.0) = 0.8;
 // Distance (m) over which the beam builds up in front of the lens.
 uniform float lamp_softness : hint_range(0.05, 4.0) = 0.7;
+// Distance (m) after which the lamp's light thins out with the inverse square
+// of the distance.
+uniform float falloff_distance : hint_range(5.0, 80.0) = 14.0;
 // Henyey-Greenstein forward scattering mixed with isotropic haze: looking up
 // the beam into the lamp is brighter than seeing it from the side.
 uniform float anisotropy : hint_range(0.0, 0.9) = 0.5;
-uniform float forward_mix : hint_range(0.0, 1.0) = 0.3;
-// Fraction of the length after which the haze thins out linearly to nothing
-// at the far end (the beam's target sits at about 0.93).
-uniform float fade_start : hint_range(0.0, 1.0) = 0.78;
+uniform float forward_mix : hint_range(0.0, 1.0) = 0.45;
+// Fractions of the length between which the haze thins out to nothing (the
+// beam's target sits at about 0.93 of its length).
+uniform float fade_start : hint_range(0.0, 1.0) = 0.3;
+uniform float fade_end : hint_range(0.0, 1.0) = 0.82;
 // Slowly drifting mist: depth of the density variation.
 uniform float mist_amount : hint_range(0.0, 1.0) = 0.4;
-// Brightness the beam saturates towards (soft knee).
-uniform float max_brightness : hint_range(0.1, 4.0) = 0.95;
+// Brightness the beam saturates towards (soft knee), so it never turns solid.
+uniform float max_brightness : hint_range(0.05, 2.0) = 0.35;
 
 varying vec3 v_world;
 
-// Haze density along the beam: 1 / (h + softness), thinning linearly to 0
-// between hf and len.
-float haze(float h, float hf, float len) {
-	float d = 1.0 / (h + lamp_softness);
-	return h <= hf ? d : d * clamp((len - h) / max(len - hf, 0.001), 0.0, 1.0);
+// Lit haze along the beam, before the far fade:
+// c / ((h + softness)(h + c)) = A (1 / (h + softness) - 1 / (h + c)).
+float lit(float h, float c) {
+	return c / ((h + lamp_softness) * (h + c));
+}
+
+// Lit haze at h, thinning linearly to 0 between hf and he.
+float haze(float h, float c, float hf, float he) {
+	float f = clamp((he - h) / max(he - hf, 0.001), 0.0, 1.0);
+	return lit(max(h, 0.0), c) * (h <= hf ? 1.0 : f);
 }
 
 // Integral of haze() from 0 to h.
-float haze_integral(float h, float hf, float len) {
+float haze_integral(float h, float c, float hf, float he) {
 	float sft = lamp_softness;
-	float a = log((min(h, hf) + sft) / sft);
+	float a_k = c / (c - sft);
+	float x = clamp(h, 0.0, hf);
+	float sum = a_k * (log((x + sft) / sft) - log((x + c) / c));
 	if (h > hf) {
-		float he = min(h, len);
-		a += ((len + sft) * log((he + sft) / (hf + sft)) - (he - hf)) / max(len - hf, 0.001);
+		float y = min(h, he);
+		sum += a_k * ((he + sft) * log((y + sft) / (hf + sft)) - (he + c) * log((y + c) / (hf + c)))
+				/ max(he - hf, 0.001);
 	}
-	return a;
+	return sum;
 }
 
 void vertex() {
@@ -69,6 +88,14 @@ void fragment() {
 	vec3 co = cam - apex;
 	float dv = dot(w, axis);
 	float cv = dot(co, axis);
+	float qc = cv * cv - dot(co, co) * k;
+
+	// One wall per ray: the outer side where the ray enters, or the inner side
+	// where it leaves when the camera is inside the beam.
+	bool inside = cv > 0.0 && cv < len && qc > 0.0;
+	if (FRONT_FACING == inside) {
+		discard;
+	}
 
 	// Ray against the infinite double cone: f(s) = qa s^2 + 2 qb s + qc >= 0 inside.
 	float qa = dv * dv - k;
@@ -76,7 +103,6 @@ void fragment() {
 		qa = -1e-6;
 	}
 	float qb = dv * cv - dot(w, co) * k;
-	float qc = cv * cv - dot(co, co) * k;
 	float disc = qb * qb - qa * qc;
 	if (disc <= 0.0) {
 		discard;
@@ -122,17 +148,17 @@ void fragment() {
 		discard;
 	}
 
-	// Scattered light along the chord (analytic integral of the haze density;
-	// the beam keeps an even brightness along its length seen from the side and
-	// thins out softly at the far end).
+	// Scattered light along the chord (analytic integral of the lit haze).
+	float c = max(falloff_distance, lamp_softness + 1.0);
+	float he = max(fade_end, fade_start) * len;
 	float hf = fade_start * len;
 	float h0 = cv + s0 * dv;
 	float h1 = cv + s1 * dv;
 	float integral;
 	if (abs(dv) > 1e-3) {
-		integral = (haze_integral(h1, hf, len) - haze_integral(h0, hf, len)) / dv;
+		integral = (haze_integral(h1, c, hf, he) - haze_integral(h0, c, hf, he)) / dv;
 	} else {
-		integral = (s1 - s0) * haze(0.5 * (h0 + h1), hf, len);
+		integral = (s1 - s0) * haze(0.5 * (h0 + h1), c, hf, he);
 	}
 
 	// Brighter core and soft edges (by how far the chord's middle is from the
@@ -141,7 +167,7 @@ void fragment() {
 	vec3 pm = co + w * sm;
 	float hm = max(dot(pm, axis), 0.001);
 	float b = clamp(length(pm - axis * hm) / (hm * tan_a), 0.0, 1.0);
-	float radial = pow(max(1.0 - b * b, 0.0), 1.3);
+	float radial = pow(max(1.0 - b * b, 0.0), 1.5);
 	vec3 pw = apex + pm;
 	float drift = sin(dot(pw, vec3(0.23, 0.11, 0.17)) + TIME * 0.5) * sin(dot(pw, vec3(-0.13, 0.21, 0.07)) - TIME * 0.37);
 	float bands = 0.88 + 0.12 * sin(hm * 0.45 - TIME * 1.3);
@@ -151,8 +177,6 @@ void fragment() {
 	float hg = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * dot(axis, -w), 1e-4), 1.5);
 	float phase = mix(1.0, hg, forward_mix);
 
-	bool inside = cv > 0.0 && cv < len && qc > 0.0;
-	float weight = inside ? 1.0 : 0.5;
-	float v = density * integral * radial * mist * phase * weight;
+	float v = density * integral * radial * mist * phase;
 	ALBEDO = beam_color * (max_brightness * (1.0 - exp(-v / max_brightness)) * intensity);
 }
