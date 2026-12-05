@@ -212,13 +212,22 @@ func emit(surface: ModelSurface, flip: bool = false, region: int = 0) -> void:
 				surface.add_triangle(a, d, e)
 
 
-## Normal for a collapsed (pole) row: along the grid's length direction.
+## Normal for a collapsed (pole) row: the area-weighted normal of the triangle
+## fan to the neighbouring row (oriented like d(col) × d(row)), which is right
+## for lathe tips, dimples and flat discs alike; for a degenerate fan, the
+## direction away from the neighbouring row.
 func _pole_normal(r: int, c: int) -> Vector3:
 	var p := positions[r * cols + c]
-	if r == 0 and rows > 1:
-		return p - _row_centre(1)
-	if r == rows - 1 and rows > 1:
-		return p - _row_centre(rows - 2)
+	if rows > 1 and (r == 0 or r == rows - 1):
+		var ring := 1 if r == 0 else rows - 2
+		var fan := Vector3.ZERO
+		for k in (cols if closed else cols - 1):
+			var a := positions[ring * cols + k] - p
+			var b := positions[ring * cols + (k + 1) % cols] - p
+			fan += b.cross(a) if r == 0 else a.cross(b)
+		if fan.length_squared() > 1e-24:
+			return fan
+		return p - _row_centre(ring)
 	var up := positions[mini(r + 1, rows - 1) * cols + c] - positions[maxi(r - 1, 0) * cols + c]
 	return up if up.length_squared() > 1e-14 else Vector3.UP
 

@@ -80,6 +80,8 @@ func _ready() -> void:
 	body.skin = _rig.create_skin()
 	body.skeleton = NodePath("../Skeleton3D")
 	body.custom_aabb = AABB(Vector3(-0.9, -0.1, -1.7), Vector3(1.8, 2.1, 2.4))
+	# Also on the helicopter's cabin-light layer so the red cabin lamp lights him.
+	body.layers = 1 | HelicopterModel.CABIN_LIGHT_LAYER
 	add_child(body)
 	_b_hips = _rig.bone("hips")
 	_b_spine = _rig.bone("spine")
